@@ -1,0 +1,84 @@
+{
+    "name": "altinn-studio-custom-components-vscode",
+    "displayName": "Altinn Custom Components",
+    "description": "Text resources in Altinn app layouts: completion, hover, inline preview and go to definition for the app's own texts and those of @arkitektum/altinn-studio-custom-components",
+    "version": "0.1.0",
+    "private": true,
+    "publisher": "arkitektum",
+    "license": "MIT",
+    "author": "Arkitektum AS",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/Arkitektum/altinn-studio-custom-components-vscode.git"
+    },
+    "bugs": {
+        "url": "https://github.com/Arkitektum/altinn-studio-custom-components-vscode/issues"
+    },
+    "homepage": "https://github.com/Arkitektum/altinn-studio-custom-components-vscode#readme",
+    "engines": {
+        "vscode": "^1.100.0",
+        "node": ">=24"
+    },
+    "categories": [
+        "Other"
+    ],
+    "keywords": [
+        "altinn",
+        "altinn studio",
+        "text resources"
+    ],
+    "main": "./out/extension.js",
+    "activationEvents": [
+        "workspaceContains:**/App/ui/**/layouts/*.json",
+        "onLanguage:json"
+    ],
+    "contributes": {
+        "configuration": {
+            "title": "Altinn Custom Components",
+            "properties": {
+                "altinnCustomComponents.previewLanguage": {
+                    "type": "string",
+                    "default": "nb",
+                    "description": "The language shown in the inline preview and in completion details. Falls back to the app's first language when the app has no texts in it."
+                },
+                "altinnCustomComponents.inlinePreview.enabled": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Show the text a resource id resolves to after the id in layout files."
+                },
+                "altinnCustomComponents.inlinePreview.maxLength": {
+                    "type": "number",
+                    "default": 40,
+                    "minimum": 10,
+                    "description": "The longest inline preview, in characters, before it is cut short."
+                },
+                "altinnCustomComponents.diagnostics.enabled": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Warn about ids in resourceBindings that neither the app's texts nor the components package have."
+                }
+            }
+        }
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.build.json",
+        "package": "yarn build && node scripts/packageVsix.mts",
+        "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"src/**/*.test.mts\" \"scripts/**/*.test.mts\"",
+        "lint": "eslint .",
+        "format": "prettier --write .",
+        "format:check": "prettier --check .",
+        "typecheck": "tsc --noEmit"
+    },
+    "devDependencies": {
+        "@eslint/js": "^10.0.1",
+        "@microsoft/eslint-formatter-sarif": "^3.1.0",
+        "@types/node": "^26.6.12",
+        "@types/vscode": "1.100.0",
+        "eslint": "^10.17.0",
+        "globals": "^17.15.0",
+        "prettier": "^3.10.3",
+        "typescript": "^6.0.3",
+        "typescript-eslint": "^8.75.0"
+    },
+    "packageManager": "yarn@4.15.0"
+}
