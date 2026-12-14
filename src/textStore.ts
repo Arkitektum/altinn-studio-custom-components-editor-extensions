@@ -43,6 +43,17 @@ export function findAppFolder(filePath: string): string | undefined {
 }
 
 /**
+ * Whether the file is a layout page: a `.json` file in a `layouts` folder under an app's `App/ui`. The same files the VS
+ * Code extension's document selector picks, for editors that cannot be told a path pattern.
+ */
+export function isLayoutPath(filePath: string): boolean {
+    const segments = filePath.split(/[\\/]/);
+    return (
+        findAppFolder(filePath) !== undefined && segments[segments.length - 2] === "layouts" && /\.json$/i.test(segments[segments.length - 1] ?? "")
+    );
+}
+
+/**
  * Where the app's components package texts are. The installed package comes first, since it is what the app's next
  * build copies into wwwroot: after a package update the wwwroot copy is behind until the app is built again. The wwwroot
  * copy is used when the package is not installed.

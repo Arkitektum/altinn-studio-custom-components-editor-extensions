@@ -1,0 +1,27 @@
+{
+    "name": "Altinn Custom Components",
+    "programArgs": {
+        "default": "node \"${input:serverpath}\" --stdio"
+    },
+    "inputs": [
+        {
+            "id": "serverpath",
+            "description": "Path to server.js in the unpacked language-server download"
+        }
+    ],
+    "minLsp4ijVersion": "0.30.3",
+    "transports": [
+        {
+            "mode": "stdio",
+            "argument": "--stdio"
+        }
+    ],
+    "fileTypeMappings": [
+        {
+            "fileType": {
+                "name": "JSON"
+            },
+            "languageId": "json"
+        }
+    ]
+}

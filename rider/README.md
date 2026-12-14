@@ -1,0 +1,33 @@
+# `rider`
+
+JetBrains Rider support, a proof of concept. Rider runs the language server (`../src/server.ts`, built to `../out/server.js`) through LSP4IJ, Red Hat's free plugin for language servers, so there is no Rider plugin of our own yet. The server shows a hover on text ids in Altinn app layouts. The point is to find out whether Rider gives our server layout files at all, next to its own JSON support.
+
+## Contents
+
+| Path                                     | What it holds                                                                                                         |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `altinn-custom-components/template.json` | The LSP4IJ template: runs `node "<path to server.js>" --stdio` for JSON files, and asks for the path when it is added |
+
+LSP4IJ can only match files by type or name, not by path, so the server gets every JSON file and answers nothing outside `App/ui/**/layouts`.
+
+## Setting it up
+
+Needs Rider 2025.3 or later, Node.js on `PATH`, and LSP4IJ 0.30.3 or later.
+
+1. In Rider, open Settings, Plugins, Marketplace, search for **LSP4IJ** and install it. Restart Rider if asked.
+2. Download `language-server` from the latest run of the "CI" workflow under the repository's Actions tab, and unzip it somewhere it can stay, such as your home folder.
+3. Open Settings, Languages & Frameworks, Language Servers (LSP4IJ), and add a language server (the **+** button). Choose **Import template...** and pick the `lsp4ij-template` folder from the download.
+4. On the Server tab, fill in the path to `server.js` from the download, and choose OK.
+
+## Test sheet
+
+For a teammate with Rider. Please report the answers to each numbered question.
+
+1. Did the template import? Which Rider version is it (Help, About), and which LSP4IJ version?
+2. Open a clone of an Altinn app, and a layout file such as `App/ui/form/layouts/DisplayLayout.json`.
+3. Hover a text id in `resourceBindings`, such as `"resource.title"`. Does a hover appear with a table of languages, texts and sources? Take a screenshot.
+4. Does the table show as a table, or as text with `|` characters? Is `<br>` shown as text anywhere?
+5. Do Rider's own JSON hovers and completions still work as before in the same file?
+6. Hover an id that does not exist, such as one you make up. Does a hover say it is not in the app's texts or the components package?
+7. Open an ordinary JSON file outside `App/ui/**/layouts`, such as `appsettings.json`, and hover a string. Nothing from this server should appear.
+8. If nothing appears: run `node --version` in a terminal, and open the Language Servers tool window (View, Tool Windows). Is the Altinn Custom Components server listed, and is it running or stopped with an error? Copy what its log says.

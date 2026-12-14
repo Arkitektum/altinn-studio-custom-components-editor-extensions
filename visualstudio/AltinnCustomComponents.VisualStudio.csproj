@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Visual Studio extension: starts the language server in ../out/server.js for JSON files. Build the TypeScript
+    first (`yarn build` in the repository root), then this project on Windows. The VSIX tooling only runs on Windows.
+
+    18.11 is the oldest 18.x SDK. Its licence allows the extension to be shared with Microsoft's files inside it, which
+    the 17.x licence does not. It needs Visual Studio 2026 18.11 or later.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>14</LangVersion>
+    <NeutralLanguage>en-US</NeutralLanguage>
+    <RootNamespace>AltinnCustomComponents.VisualStudio</RootNamespace>
+    <Version>0.1.0</Version>
+    <!-- The language server API is still marked experimental by Microsoft. -->
+    <NoWarn>$(NoWarn);VSEXTPREVIEW_LSP</NoWarn>
+    <VisualStudioExtensibilityVersion>18.11.1034</VisualStudioExtensibilityVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.VisualStudio.Extensibility.Sdk" Version="$(VisualStudioExtensibilityVersion)" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.VisualStudio.Extensibility.Build" Version="$(VisualStudioExtensibilityVersion)" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- The language server, built from the TypeScript sources, ships inside the extension under server/. -->
+  <ItemGroup>
+    <Content Include="..\out\*.js" Exclude="..\out\extension.js" Link="server\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Microsoft's licence lets its files be shared inside an extension only with a copy of the licence beside them. -->
+    <Content Include="$(NuGetPackageRoot)microsoft.visualstudio.extensibility.sdk\$(VisualStudioExtensibilityVersion)\LICENSE.txt" Link="licenses\Microsoft.VisualStudio.Extensibility.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="CheckLanguageServerBuilt" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('..\out\server.js')" Text="out/server.js is missing. Run `yarn build` in the repository root first: the extension ships the language server." />
+  </Target>
+</Project>

@@ -60,3 +60,20 @@ jobs:
             # Packages the build the way a release does, so a packaging failure shows up here rather than on release day.
             - name: Package extension
               run: node scripts/packageVsix.mts
+
+            # For the proof of concept in Rider: the language server and the LSP4IJ template, to download from the run.
+            - name: Collect the language server
+              run: |
+                  mkdir -p artifacts/language-server
+                  cp out/*.js artifacts/language-server/
+                  rm artifacts/language-server/extension.js
+                  cp -r rider/altinn-custom-components artifacts/language-server/lsp4ij-template
+                  cp LICENSE artifacts/language-server/
+
+            - name: Upload the language server
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: language-server
+                  path: artifacts/language-server
+                  if-no-files-found: error
+                  retention-days: 30

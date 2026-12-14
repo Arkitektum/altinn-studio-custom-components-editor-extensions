@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 
-import { TextStore, findAppFolder, findPackageFolder } from "./textStore.ts";
+import { TextStore, findAppFolder, findPackageFolder, isLayoutPath } from "./textStore.ts";
 
 const root = mkdtempSync(join(tmpdir(), "text-store-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -35,6 +35,25 @@ describe("findAppFolder", () => {
     it("takes the innermost App/ui and answers undefined outside an app", () => {
         assert.equal(findAppFolder(["", "App", "ui", "x", "App", "ui", "layouts", "P.json"].join(sep)), ["", "App", "ui", "x", "App"].join(sep));
         assert.equal(findAppFolder(["", "repo", "src", "layouts", "Page.json"].join(sep)), undefined);
+    });
+});
+
+describe("isLayoutPath", () => {
+    it("takes json files in a layouts folder under App/ui, and nothing else", () => {
+        for (const path of [
+            ["", "r", "App", "ui", "form", "layouts", "Page.json"],
+            ["", "r", "App", "ui", "layouts", "Page.JSON"]
+        ]) {
+            assert.equal(isLayoutPath(path.join(sep)), true, path.join("/"));
+        }
+        for (const path of [
+            ["", "r", "App", "ui", "form", "Settings.json"],
+            ["", "r", "App", "ui", "form", "layouts", "notes.md"],
+            ["", "r", "App", "config", "texts", "resource.nb.json"],
+            ["", "r", "src", "layouts", "Page.json"]
+        ]) {
+            assert.equal(isLayoutPath(path.join(sep)), false, path.join("/"));
+        }
     });
 });
 

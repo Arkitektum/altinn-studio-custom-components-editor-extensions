@@ -1,0 +1,77 @@
+name: Visual Studio extension
+
+on:
+    push:
+        branches: ["main"]
+    pull_request:
+        branches: ["main"]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    build:
+        # The VSIX tooling (VsixUtil.exe) only runs on Windows.
+        runs-on: windows-latest
+
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            - name: Use Node.js
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: "24"
+
+            - name: Enable Corepack and activate Yarn 4
+              run: |
+                  corepack enable
+                  yarn --version
+
+            # A registry timeout can crash Yarn outright instead of failing one fetch, so retry the whole install rather than trusting Yarn's own retries to recover.
+            - name: Install dependencies
+              shell: bash
+              run: |
+                  for attempt in 1 2 3; do
+                      yarn install --immutable && exit 0
+                      echo "::warning::yarn install failed (attempt $attempt/3), retrying in 15s"
+                      sleep 15
+                  done
+                  exit 1
+
+            # The extension ships the language server, which is compiled from the TypeScript sources into out/.
+            - name: Build the language server
+              run: yarn build
+
+            - name: Use .NET
+              uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+              with:
+                  dotnet-version: "10.0.x"
+
+            - name: Build the extension
+              run: dotnet build visualstudio/AltinnCustomComponents.VisualStudio.csproj --configuration Release
+
+            # Fails when no .vsix was written, and lists what went into it, so it is plain which files are shipped.
+            - name: Find the .vsix and list its contents
+              shell: pwsh
+              run: |
+                  $vsix = Get-ChildItem -Path visualstudio/bin -Recurse -Filter *.vsix | Select-Object -First 1
+                  if (-not $vsix) {
+                      Get-ChildItem -Path visualstudio/bin -Recurse | Select-Object -ExpandProperty FullName
+                      Write-Error "The build wrote no .vsix file."
+                      exit 1
+                  }
+                  Add-Type -AssemblyName System.IO.Compression.FileSystem
+                  [System.IO.Compression.ZipFile]::OpenRead($vsix.FullName).Entries | ForEach-Object { $_.FullName }
+                  New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+                  Copy-Item $vsix.FullName artifacts/altinn-studio-custom-components-visualstudio.vsix
+
+            # For the proof of concept, teammates download the extension from the workflow run.
+            - name: Upload the extension
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: visualstudio-extension
+                  path: artifacts/altinn-studio-custom-components-visualstudio.vsix
+                  if-no-files-found: error
+                  retention-days: 30
