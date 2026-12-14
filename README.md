@@ -1,6 +1,6 @@
 # Altinn Custom Components for VS Code
 
-![CI](https://github.com/Arkitektum/altinn-studio-custom-components-vscode/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/Arkitektum/altinn-studio-custom-components-editor-extensions/actions/workflows/ci.yml/badge.svg)
 
 A VS Code extension for editing the layouts of an Altinn app in a local clone. It knows the text resources a layout can name, the app's own in `App/config/texts` and those of [`@arkitektum/altinn-studio-custom-components`](https://github.com/Arkitektum/altinn-studio-custom-components), and shows what each id says.
 
@@ -33,7 +33,7 @@ A fresh clone has neither `node_modules` nor `wwwroot` until it is built, so onl
 
 The extension is not on the Marketplace. Each release has a `.vsix` file attached:
 
-1. Download `altinn-studio-custom-components-vscode-<version>.vsix` from the [releases](https://github.com/Arkitektum/altinn-studio-custom-components-vscode/releases).
+1. Download `altinn-studio-custom-components-vscode-<version>.vsix` from the [releases](https://github.com/Arkitektum/altinn-studio-custom-components-editor-extensions/releases).
 2. In VS Code, open the Extensions view, choose **...** at the top and then **Install from VSIX...**, and pick the file. Or run `code --install-extension altinn-studio-custom-components-vscode-<version>.vsix`.
 
 On a Mac the `code` command is not there until you run **Shell Command: Install 'code' command in PATH** from the Command Palette in VS Code. Installing from the Extensions view works without it.
@@ -72,21 +72,21 @@ A ··▶ B   A reads B's files on disk while running
      ·
      · texts, and the components package the app has installed
      ·
-  altinn-studio-custom-components-vscode
+  altinn-studio-custom-components-editor-extensions
 ```
 
-| Repository                               | Published as                                        | Depends on                                                                 | Used by                                                                                                |
-| ---------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `altinn-studio-custom-components-utils`  | `@arkitektum/altinn-studio-custom-components-utils` |                                                                            | `altinn-studio-custom-components` (bundled into its `main.js`), `altinn-studio-custom-components-docs` |
-| `altinn-studio-custom-components`        | `@arkitektum/altinn-studio-custom-components`       | `altinn-studio-custom-components-utils`, `@arkitektum/client-logger`       | Altinn apps (copied into `App/wwwroot`), `altinn-studio-custom-components-docs`                        |
-| `altinn-studio-custom-components-docs`   | Not published, deployed to GitHub Pages             | `altinn-studio-custom-components`, `altinn-studio-custom-components-utils` |                                                                                                        |
-| `altinn-studio-custom-components-api`    | Not published, runs locally                         | `ftpb-app-catalogue`, `ftpb-testmotor-client`                              | The Statistics page in `altinn-studio-custom-components`, over HTTP                                    |
-| `altinn-studio-api-tools`                | Not published, runs locally                         | `ftpb-app-catalogue`, `ftpb-testmotor-client`                              |                                                                                                        |
-| `altinn-studio-custom-components-vscode` | Not published, a `.vsix` attached to each release   |                                                                            | Developers editing Altinn app layouts in VS Code                                                       |
-| `ftpb-app-catalogue`                     | `@arkitektum/ftpb-app-catalogue`                    |                                                                            | `altinn-studio-custom-components-api`, `altinn-studio-api-tools`                                       |
-| `ftpb-testmotor-client`                  | `@arkitektum/ftpb-testmotor-client`                 |                                                                            | `altinn-studio-custom-components-api`, `altinn-studio-api-tools`                                       |
+| Repository                                          | Published as                                        | Depends on                                                                 | Used by                                                                                                |
+| --------------------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `altinn-studio-custom-components-utils`             | `@arkitektum/altinn-studio-custom-components-utils` |                                                                            | `altinn-studio-custom-components` (bundled into its `main.js`), `altinn-studio-custom-components-docs` |
+| `altinn-studio-custom-components`                   | `@arkitektum/altinn-studio-custom-components`       | `altinn-studio-custom-components-utils`, `@arkitektum/client-logger`       | Altinn apps (copied into `App/wwwroot`), `altinn-studio-custom-components-docs`                        |
+| `altinn-studio-custom-components-docs`              | Not published, deployed to GitHub Pages             | `altinn-studio-custom-components`, `altinn-studio-custom-components-utils` |                                                                                                        |
+| `altinn-studio-custom-components-api`               | Not published, runs locally                         | `ftpb-app-catalogue`, `ftpb-testmotor-client`                              | The Statistics page in `altinn-studio-custom-components`, over HTTP                                    |
+| `altinn-studio-api-tools`                           | Not published, runs locally                         | `ftpb-app-catalogue`, `ftpb-testmotor-client`                              |                                                                                                        |
+| `altinn-studio-custom-components-editor-extensions` | Not published, a `.vsix` attached to each release   |                                                                            | Developers editing Altinn app layouts in VS Code                                                       |
+| `ftpb-app-catalogue`                                | `@arkitektum/ftpb-app-catalogue`                    |                                                                            | `altinn-studio-custom-components-api`, `altinn-studio-api-tools`                                       |
+| `ftpb-testmotor-client`                             | `@arkitektum/ftpb-testmotor-client`                 |                                                                            | `altinn-studio-custom-components-api`, `altinn-studio-api-tools`                                       |
 
-While running, `altinn-studio-custom-components-api` reads the Altinn apps' files from Altinn Studio and the components package's versions and files from npm, and `altinn-studio-api-tools` posts test data into Altinn apps running in LocalTest. Both read example data from the FtPB testmotor through `ftpb-testmotor-client`. `altinn-studio-custom-components-vscode` reads an app's texts, and the resource files of the components package the app has installed, from the app's clone.
+While running, `altinn-studio-custom-components-api` reads the Altinn apps' files from Altinn Studio and the components package's versions and files from npm, and `altinn-studio-api-tools` posts test data into Altinn apps running in LocalTest. Both read example data from the FtPB testmotor through `ftpb-testmotor-client`. `altinn-studio-custom-components-editor-extensions` reads an app's texts, and the resource files of the components package the app has installed, from the app's clone.
 
 Every dependency is installed from the registry, so a change that spans repositories is released in dependency order: `altinn-studio-custom-components-utils` before `altinn-studio-custom-components`, both before `altinn-studio-custom-components-docs`, and `ftpb-app-catalogue` or `ftpb-testmotor-client` before the two applications. Each consumer then takes the new version with `yarn up <package>`.
 

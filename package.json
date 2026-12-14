@@ -9,12 +9,12 @@
     "author": "Arkitektum AS",
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/Arkitektum/altinn-studio-custom-components-vscode.git"
+        "url": "git+https://github.com/Arkitektum/altinn-studio-custom-components-editor-extensions.git"
     },
     "bugs": {
-        "url": "https://github.com/Arkitektum/altinn-studio-custom-components-vscode/issues"
+        "url": "https://github.com/Arkitektum/altinn-studio-custom-components-editor-extensions/issues"
     },
-    "homepage": "https://github.com/Arkitektum/altinn-studio-custom-components-vscode#readme",
+    "homepage": "https://github.com/Arkitektum/altinn-studio-custom-components-editor-extensions#readme",
     "engines": {
         "vscode": "^1.100.0",
         "node": ">=24"

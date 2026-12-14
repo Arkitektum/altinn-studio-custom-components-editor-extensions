@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 /**
  * Checks this repository's row in the "Related repositories" table against package.json: the name it is published as, and the @arkitektum packages it depends on. The same table is in all seven repositories, and each checks its own row.
  */
-const REPOSITORY = "altinn-studio-custom-components-vscode";
+const REPOSITORY = "altinn-studio-custom-components-editor-extensions";
 const DOCUMENT = "README.md";
 
 interface Manifest {
