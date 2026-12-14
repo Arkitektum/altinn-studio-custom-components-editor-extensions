@@ -1,4 +1,5 @@
 import type { AppTexts, TextInfo, TextValue } from "./appTexts.ts";
+import type { TextReference } from "./textReferences.ts";
 import { previewValue } from "./appTexts.ts";
 
 /** How much of a text a completion row shows before the id beside it. */
@@ -95,6 +96,46 @@ export function completionEntry(texts: AppTexts, id: string, previewLanguage: st
         ...(value ? { detail: `${languageName(value.language)}: ${describeSource(value, texts.packageVersion)}` } : {}),
         ...(info ? { info } : {})
     };
+}
+
+/** The text shown after an id in a layout, in one language, and the tooltip that shows all of them. */
+export interface InlinePreview {
+    /** Where the preview goes: just after the id's closing quote. */
+    offset: number;
+    label: string;
+    /** Markdown: the hover's table, and which language and source the preview shows. */
+    tooltip: string;
+}
+
+/**
+ * The previews of the known ids among `references`, in `previewLanguage` where the id has it, cut to `maxLength`.
+ * `visible`, offsets into the document, limits them to the part the editor shows.
+ */
+export function inlinePreviews(
+    references: TextReference[],
+    texts: AppTexts,
+    previewLanguage: string,
+    maxLength: number,
+    visible?: { start: number; end: number }
+): InlinePreview[] {
+    return references.flatMap((reference) => {
+        const end = reference.node.offset + reference.node.length;
+        if (visible && (end < visible.start || reference.node.offset > visible.end)) {
+            return [];
+        }
+        const info = texts.get(reference.node.value);
+        const value = info ? previewValue(info, previewLanguage) : undefined;
+        if (!info || !value) {
+            return [];
+        }
+        return [
+            {
+                offset: end,
+                label: shortText(value.value, Math.max(10, maxLength)) || "(empty)",
+                tooltip: `${hoverMarkdown(info, texts.packageVersion)}\n\nShown: ${value.language}, ${describeSource(value, texts.packageVersion).toLowerCase()}`
+            }
+        ];
+    });
 }
 
 /** The hover for an id neither source has, written where the components package reads it. */

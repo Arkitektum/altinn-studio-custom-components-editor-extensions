@@ -2,8 +2,8 @@ import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { AppTexts, TextInfo } from "./appTexts.ts";
-import { TEXT_ID_PATTERN, findReferenceAt, findStringAt } from "./textReferences.ts";
-import { completionEntry, hoverMarkdown, missingMessage, textRows } from "./presentation.ts";
+import { TEXT_ID_PATTERN, findMissingReferences, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
+import { completionEntry, hoverMarkdown, inlinePreviews, missingMessage, textRows } from "./presentation.ts";
 import { ERROR_CODES } from "./jsonRpc.ts";
 import type { JsonRpcMessage } from "./jsonRpc.ts";
 import type { JsonString } from "./jsonTree.ts";
@@ -12,8 +12,9 @@ import { isLayoutPath } from "./textStore.ts";
 import { parseJsonTree } from "./jsonTree.ts";
 
 /**
- * The language server for editors other than VS Code: Visual Studio and JetBrains Rider. It answers hover and
- * completion on text ids in layout files, from the same modules the VS Code extension uses. Visual Studio cannot show
+ * The language server for editors other than VS Code: Visual Studio and JetBrains Rider. It answers hover, completion,
+ * inline previews (inlay hints) and warnings (pulled diagnostics) for text ids in layout files, from the same modules
+ * the VS Code extension uses. Visual Studio cannot show
  * Markdown in its tooltips, so it asks `altinn/textInfo` for the same texts as plain rows instead.
  *
  * Editors that cannot limit a server to a path, such as Rider through LSP4IJ, send it every JSON file, so the server
@@ -48,8 +49,14 @@ export class LayoutLanguageServer {
     private readonly documents: Map<string, OpenDocument> = new Map();
     private readonly store: TextStore;
     private shutdownRequested = false;
-    /** The language completion rows show, from the client's `initializationOptions.previewLanguage`. */
+    /**
+     * The client's `initializationOptions`, with the defaults of the VS Code extension's settings: the language
+     * completion rows and inline previews show, how long a preview may be, and whether previews and warnings are on.
+     */
     private previewLanguage = "nb";
+    private inlinePreviewEnabled = true;
+    private inlinePreviewMaxLength = 40;
+    private diagnosticsEnabled = true;
     private readonly log: (line: string) => void;
 
     constructor(log: (line: string) => void = () => undefined) {
@@ -90,16 +97,28 @@ export class LayoutLanguageServer {
         switch (message.method) {
             case "initialize": {
                 const client = params.clientInfo as { name?: string; version?: string } | undefined;
-                const options = params.initializationOptions as { previewLanguage?: unknown } | undefined;
-                if (typeof options?.previewLanguage === "string") {
+                const options = (params.initializationOptions ?? {}) as Record<string, unknown>;
+                if (typeof options.previewLanguage === "string") {
                     this.previewLanguage = options.previewLanguage;
+                }
+                if (typeof options.inlinePreviewEnabled === "boolean") {
+                    this.inlinePreviewEnabled = options.inlinePreviewEnabled;
+                }
+                if (typeof options.inlinePreviewMaxLength === "number") {
+                    this.inlinePreviewMaxLength = options.inlinePreviewMaxLength;
+                }
+                if (typeof options.diagnosticsEnabled === "boolean") {
+                    this.diagnosticsEnabled = options.diagnosticsEnabled;
                 }
                 this.log(`initialize from ${client?.name ?? "an unnamed client"} ${client?.version ?? ""}`.trim());
                 return {
                     capabilities: {
                         textDocumentSync: { openClose: true, change: 1 },
                         hoverProvider: true,
-                        completionProvider: { triggerCharacters: ['"', "."] }
+                        completionProvider: { triggerCharacters: ['"', "."] },
+                        inlayHintProvider: true,
+                        // A layout's warnings change when its app's resource files do.
+                        diagnosticProvider: { interFileDependencies: true, workspaceDiagnostics: false }
                     },
                     serverInfo: { name: "Altinn Custom Components language server" }
                 };
@@ -143,6 +162,10 @@ export class LayoutLanguageServer {
                 this.log(`completion in ${fileName(uri)}: ${result ? `${result.items.length} ids` : "not in a text id"}`);
                 return result;
             }
+            case "textDocument/inlayHint":
+                return this.inlayHints((params.textDocument as { uri: string }).uri, params.range as Range | undefined);
+            case "textDocument/diagnostic":
+                return { kind: "full", items: this.diagnostics((params.textDocument as { uri: string }).uri) };
             case "altinn/textInfo":
                 return this.textInfo(
                     (params.textDocument as { uri: string }).uri,
@@ -213,6 +236,37 @@ export class LayoutLanguageServer {
         return found.info
             ? { id: found.info.id, range: found.range, rows: textRows(found.info, found.texts.packageVersion) }
             : { id: found.node.value, range: found.range, rows: [], message: missingMessage(found.node.value) };
+    }
+
+    /** The text after each known id in the range, in the preview language, with the hover's table as its tooltip. */
+    private inlayHints(uri: string, range: Range | undefined): unknown[] {
+        const layout = this.inlinePreviewEnabled ? this.layout(uri) : undefined;
+        if (!layout) {
+            return [];
+        }
+        const visible = range ? { start: offsetAt(layout.text, range.start), end: offsetAt(layout.text, range.end) } : undefined;
+        const references = findReferences(parseJsonTree(layout.text));
+        return inlinePreviews(references, layout.texts, this.previewLanguage, this.inlinePreviewMaxLength, visible).map((preview) => ({
+            position: positionAt(layout.text, preview.offset),
+            label: preview.label,
+            paddingLeft: true,
+            tooltip: { kind: "markdown", value: preview.tooltip }
+        }));
+    }
+
+    /** A warning on each id in `resourceBindings` that neither the app nor the package has, as in VS Code. */
+    private diagnostics(uri: string): unknown[] {
+        const layout = this.diagnosticsEnabled ? this.layout(uri) : undefined;
+        if (!layout) {
+            return [];
+        }
+        const { text, texts } = layout;
+        return findMissingReferences(parseJsonTree(text), (id) => texts.get(id) !== undefined).map((reference) => ({
+            range: { start: positionAt(text, reference.node.offset), end: positionAt(text, reference.node.offset + reference.node.length) },
+            severity: 2,
+            source: "Altinn Custom Components",
+            message: missingMessage(reference.node.value)
+        }));
     }
 
     /** A layout file's text and its app's texts, or undefined for any other file. */

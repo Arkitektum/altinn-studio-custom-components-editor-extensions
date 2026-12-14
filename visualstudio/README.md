@@ -1,6 +1,6 @@
 # `visualstudio`
 
-The Visual Studio extension, a proof of concept. In Altinn app layouts it offers completion of text ids, each row leading with the id's text, and a hover with what an id says in each of the app's languages and where each text comes from. The answers come from the language server (`../src/server.ts`, built to `../out/server.js`), which the extension starts with Node.js.
+The Visual Studio extension, a proof of concept. In Altinn app layouts it offers completion of text ids, each row leading with the id's text, a hover with what an id says in each of the app's languages and where each text comes from, the id's text in grey after it (the inline preview), and a warning squiggle on an id in `resourceBindings` that neither the app nor the package has. The answers come from the language server (`../src/server.ts`, built to `../out/server.js`), which the extension starts with Node.js.
 
 It is a classic in-process extension (MEF), not one on the newer VisualStudio.Extensibility SDK. The 0.1 proof of concept was built on that SDK, and showed that Visual Studio does not run a language server for its own JSON document type: the extension loaded and saw layouts as JSON, but Visual Studio never asked for the server. The newer SDK has no other way to add hover or completion, so the extension now adds them itself and asks the server for the answers.
 
@@ -8,21 +8,24 @@ It needs Visual Studio 2022 17.14 or later (Visual Studio 2026 included), and No
 
 ## Contents
 
-| Path                                         | What it holds                                                                                                                                            |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AltinnCustomComponents.VisualStudio.csproj` | The project: the editor packages it compiles against, the language server files it ships under `server/`, and the step that keeps package assemblies out |
-| `source.extension.vsixmanifest`              | The extension's id, name, version and the Visual Studio versions it installs into                                                                        |
-| `LayoutFiles.cs`                             | Which files are layouts (the server's rule), and positions between Visual Studio and the server                                                          |
-| `LayoutServer.cs`                            | Starts the server once, keeps its copy of each layout equal to the editor's, sends it requests, and writes the log                                       |
-| `LayoutQuickInfoSource.cs`                   | The hover, from the server's `altinn/textInfo`                                                                                                           |
-| `LayoutCompletionSource.cs`                  | Completion inside a string in a layout, from the server's `textDocument/completion`, with each row's details from `altinn/textInfo`                      |
-| `TextElements.cs`                            | Lays out an id's texts as lines for a tooltip, since Visual Studio's tooltips cannot show Markdown                                                       |
+| Path                                         | What it holds                                                                                                                                              |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AltinnCustomComponents.VisualStudio.csproj` | The project: the editor packages it compiles against, the language server files it ships under `server/`, and the step that keeps package assemblies out   |
+| `source.extension.vsixmanifest`              | The extension's id, name, version and the Visual Studio versions it installs into                                                                          |
+| `LayoutFiles.cs`                             | Which files are layouts (the server's rule), and positions between Visual Studio and the server                                                            |
+| `LayoutServer.cs`                            | Starts the server once, keeps its copy of each layout equal to the editor's, sends it requests, and writes the log                                         |
+| `LayoutQuickInfoSource.cs`                   | The hover, from the server's `altinn/textInfo`                                                                                                             |
+| `LayoutCompletionSource.cs`                  | Completion inside a string in a layout, from the server's `textDocument/completion`, with each row's details from `altinn/textInfo`                        |
+| `LayoutAnnotations.cs`                       | A layout's warnings and inline previews, asked for again from the server's `textDocument/diagnostic` and `textDocument/inlayHint` a moment after each edit |
+| `LayoutWarningTagger.cs`                     | The warning squiggles                                                                                                                                      |
+| `LayoutPreviewTagger.cs`                     | The inline previews, as grey text after each id                                                                                                            |
+| `TextElements.cs`                            | Lays out an id's texts as lines for a tooltip, since Visual Studio's tooltips cannot show Markdown                                                         |
 
-Hover and completion are tied to the JSON content type and do nothing outside `App/ui/**/layouts`. Visual Studio's own JSON hover and completion (from `layout.schema.json`) work as before, beside them.
+Visual Studio has no settings for the extension: the inline preview shows Bokmål where the app has it, cut at 40 characters, as VS Code's defaults. Everything is tied to the JSON content type and does nothing outside `App/ui/**/layouts`. Visual Studio's own JSON hover and completion (from `layout.schema.json`) work as before, beside them.
 
 ## Licences
 
-The project compiles against Microsoft's editor packages (`Microsoft.VisualStudio.Language` and `Microsoft.VisualStudio.Language.Intellisense` 17.14, under Microsoft's licence for Visual Studio add-ons, which forbids shipping them) and builds with `Microsoft.VSSDK.BuildTools`. Visual Studio has the editor assemblies itself, so none of them is shipped: the project drops every package assembly from its output, and the "Visual Studio extension" workflow fails if any assembly but ours is in the `.vsix`.
+The project compiles against Microsoft's editor packages (`Microsoft.VisualStudio.Language`, `Microsoft.VisualStudio.Language.Intellisense` and `Microsoft.VisualStudio.Text.UI.Wpf` 17.14, under Microsoft's licence for Visual Studio add-ons, which forbids shipping them) and builds with `Microsoft.VSSDK.BuildTools`. Visual Studio has the editor assemblies itself, so none of them is shipped: the project drops every package assembly from its output, and the "Visual Studio extension" workflow fails if any assembly but ours is in the `.vsix`.
 
 ## Log
 
@@ -62,12 +65,17 @@ For a teammate with Visual Studio. Please report the answers to each numbered qu
 8. Select a row. Do its details show the id's texts in every language?
 9. Choose a row. Is the id put between the quotes, replacing what you typed?
 
+**Inline preview and warnings**
+
+10. Is there grey text after each known id in the layout, showing its Bokmål text? Does it follow when you change an id to another known one?
+11. Change an id in `resourceBindings` to one that does not exist. Does it get a warning squiggle after a moment, with a tooltip saying it is not in the app's texts or the components package? Does an id that does not exist in `textResourceBindings` stay without one?
+
 **Elsewhere**
 
-10. Do Visual Studio's own JSON hovers and completions still work as before, in the layout and in an ordinary JSON file such as `appsettings.json`? Nothing from this extension should appear in `appsettings.json`.
+12. Do Visual Studio's own JSON hovers and completions still work as before, in the layout and in an ordinary JSON file such as `appsettings.json`? Nothing from this extension should appear in `appsettings.json`.
 
 **If nothing appears**
 
-11. Run `node --version` in a terminal. Which version, if any?
-12. Which Visual Studio version is it (Help, About Microsoft Visual Studio)?
-13. Open `%TEMP%\altinn-custom-components-visualstudio.log` and send what it says. If there is no such file, say so: it means the extension never ran.
+13. Run `node --version` in a terminal. Which version, if any?
+14. Which Visual Studio version is it (Help, About Microsoft Visual Studio)?
+15. Open `%TEMP%\altinn-custom-components-visualstudio.log` and send what it says. If there is no such file, say so: it means the extension never ran.

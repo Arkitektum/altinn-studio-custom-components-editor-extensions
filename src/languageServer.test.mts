@@ -70,14 +70,16 @@ before(() => {
 after(() => rmSync(root, { recursive: true, force: true }));
 
 describe("initialize and shutdown", () => {
-    it("offers hover, completion and whole-document sync, and logs the client", () => {
+    it("offers hover, completion, inlay hints, diagnostics and whole-document sync, and logs the client", () => {
         const logged: string[] = [];
         const server = new LayoutLanguageServer((line) => logged.push(line));
         const answer = request(server, "initialize", { clientInfo: { name: "Visual Studio", version: "18.0" } });
         assert.deepEqual((answer?.result as { capabilities: unknown }).capabilities, {
             textDocumentSync: { openClose: true, change: 1 },
             hoverProvider: true,
-            completionProvider: { triggerCharacters: ['"', "."] }
+            completionProvider: { triggerCharacters: ['"', "."] },
+            inlayHintProvider: true,
+            diagnosticProvider: { interFileDependencies: true, workspaceDiagnostics: false }
         });
         assert.deepEqual(logged, ["initialize from Visual Studio 18.0"]);
     });
@@ -200,6 +202,82 @@ describe("completion", () => {
         const elsewhere = join(app, "ui", "form", "Settings.json");
         write(elsewhere, layoutText);
         assert.equal(complete(pathToFileURL(elsewhere).href, at(layoutText, '"resource.title"')), null);
+    });
+});
+
+describe("inlay hints", () => {
+    interface Hint {
+        position: { line: number; character: number };
+        label: string;
+        paddingLeft: boolean;
+        tooltip: { kind: string; value: string };
+    }
+
+    it("shows the text after each known id, at its closing quote, with the hover's table as tooltip", () => {
+        const hints = request(new LayoutLanguageServer(), "textDocument/inlayHint", { textDocument: { uri: layoutUri } })?.result as Hint[];
+        assert.equal(hints.length, 1, "only resource.title is known");
+        assert.equal(hints[0]?.label, "Tittel fra appen");
+        assert.equal(hints[0]?.paddingLeft, true);
+        assert.equal(
+            offsetAt(layoutText, hints[0]?.position ?? { line: 0, character: 0 }),
+            layoutText.indexOf('"resource.title"') + '"resource.title"'.length
+        );
+        assert.match(
+            hints[0]?.tooltip.value ?? "",
+            /\| Bokmål \| Tittel fra appen<br>Package: Pakkens tittel \|[\s\S]*Shown: nb, from the app, replaces/
+        );
+    });
+
+    it("leaves out ids outside the range, and follows the length and on or off options", () => {
+        const range = { start: { line: 0, character: 0 }, end: { line: 1, character: 0 } };
+        assert.deepEqual(request(new LayoutLanguageServer(), "textDocument/inlayHint", { textDocument: { uri: layoutUri }, range })?.result, []);
+
+        const short = new LayoutLanguageServer();
+        request(short, "initialize", { initializationOptions: { inlinePreviewMaxLength: 10 } });
+        assert.equal((request(short, "textDocument/inlayHint", { textDocument: { uri: layoutUri } })?.result as Hint[])[0]?.label, "Tittel fr…");
+
+        const off = new LayoutLanguageServer();
+        request(off, "initialize", { initializationOptions: { inlinePreviewEnabled: false } });
+        assert.deepEqual(request(off, "textDocument/inlayHint", { textDocument: { uri: layoutUri } })?.result, []);
+    });
+});
+
+describe("diagnostics", () => {
+    interface Report {
+        kind: string;
+        items: {
+            range: { start: { line: number; character: number }; end: { line: number; character: number } };
+            severity: number;
+            source: string;
+            message: string;
+        }[];
+    }
+
+    it("warns on each unknown id in resourceBindings, over the whole string", () => {
+        const report = request(new LayoutLanguageServer(), "textDocument/diagnostic", { textDocument: { uri: layoutUri } })?.result as Report;
+        assert.equal(report.kind, "full");
+        assert.equal(report.items.length, 1, "resource.unknown.text is in textResourceBindings, which is not checked");
+        const [item] = report.items;
+        assert.equal(item?.severity, 2);
+        assert.equal(item?.source, "Altinn Custom Components");
+        assert.equal(item?.message, missingMessage("resource.unknown"));
+        const { start, end } = item?.range ?? { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
+        assert.equal(layoutText.slice(offsetAt(layoutText, start), offsetAt(layoutText, end)), '"resource.unknown"');
+    });
+
+    it("gives no warnings outside layouts, or when turned off", () => {
+        const elsewhere = join(app, "ui", "form", "Settings.json");
+        write(elsewhere, layoutText);
+        assert.deepEqual(
+            request(new LayoutLanguageServer(), "textDocument/diagnostic", { textDocument: { uri: pathToFileURL(elsewhere).href } })?.result,
+            {
+                kind: "full",
+                items: []
+            }
+        );
+        const off = new LayoutLanguageServer();
+        request(off, "initialize", { initializationOptions: { diagnosticsEnabled: false } });
+        assert.deepEqual((request(off, "textDocument/diagnostic", { textDocument: { uri: layoutUri } })?.result as Report).items, []);
     });
 });
 

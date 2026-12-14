@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { TEXT_ID_PATTERN, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
+import { TEXT_ID_PATTERN, findMissingReferences, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
 import { parseJsonTree } from "./jsonTree.ts";
 
 const layout = JSON.stringify(
@@ -95,6 +95,21 @@ describe("findStringAt", () => {
         const root = parseJsonTree(layout);
         assert.equal(findStringAt(root, layout.indexOf('"not.a.reference"') + 2)?.value, "not.a.reference");
         assert.equal(findStringAt(root, layout.indexOf('"tagName"') + 2), undefined);
+    });
+});
+
+describe("findMissingReferences", () => {
+    it("finds unknown ids in resourceBindings only, and only strings shaped like ids", () => {
+        const tree = parseJsonTree(
+            JSON.stringify({
+                resourceBindings: { a: "known.id", b: "missing.id", c: "plain text" },
+                textResourceBindings: { title: "missing.too" }
+            })
+        );
+        assert.deepEqual(
+            findMissingReferences(tree, (id) => id === "known.id").map((reference) => reference.node.value),
+            ["missing.id"]
+        );
     });
 });
 

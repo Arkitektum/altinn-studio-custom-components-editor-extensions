@@ -1,8 +1,20 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { completionEntry, describeSource, hoverMarkdown, languageName, missingMessage, shortSource, shortText, textRows } from "./presentation.ts";
+import {
+    completionEntry,
+    describeSource,
+    hoverMarkdown,
+    inlinePreviews,
+    languageName,
+    missingMessage,
+    shortSource,
+    shortText,
+    textRows
+} from "./presentation.ts";
 import { buildAppTexts } from "./appTexts.ts";
+import { findReferences } from "./textReferences.ts";
+import { parseJsonTree } from "./jsonTree.ts";
 
 describe("shortText", () => {
     it("keeps a short text as it is", () => {
@@ -137,6 +149,45 @@ describe("completionEntry", () => {
     it("shows an empty text as such, and the id where there is no text", () => {
         assert.equal(completionEntry(texts, "app.empty", "nb").text, "(empty)");
         assert.deepEqual(completionEntry(texts, "app.unknown", "nb"), { id: "app.unknown", text: "app.unknown", filterText: "app.unknown" });
+    });
+});
+
+describe("inlinePreviews", () => {
+    const texts = buildAppTexts({
+        appFiles: [
+            {
+                language: "nb",
+                path: "resource.nb.json",
+                text: JSON.stringify({
+                    language: "nb",
+                    resources: [
+                        { id: "a.b", value: "En ganske lang tekst her" },
+                        { id: "a.empty", value: "" }
+                    ]
+                })
+            }
+        ],
+        packageFiles: [],
+        packageVersion: "17.15.0"
+    });
+    const layout = JSON.stringify({ resourceBindings: { x: "a.b", y: "a.unknown", z: "a.empty" } });
+    const references = findReferences(parseJsonTree(layout));
+
+    it("puts each known id's shortened text after its closing quote, with the table and what is shown as tooltip", () => {
+        const previews = inlinePreviews(references, texts, "nb", 12);
+        assert.deepEqual(
+            previews.map((preview) => preview.label),
+            ["En ganske l…", "(empty)"]
+        );
+        assert.equal(layout.slice(0, previews[0]?.offset).endsWith('"a.b"'), true);
+        assert.equal(layout.slice(0, previews[1]?.offset).endsWith('"a.empty"'), true);
+        assert.match(previews[0]?.tooltip ?? "", /^\*\*a\.b\*\*[\s\S]*\n\nShown: nb, from the app$/);
+    });
+
+    it("keeps to the visible part and never cuts below ten characters", () => {
+        const end = layout.indexOf('"a.b"') + 5;
+        assert.equal(inlinePreviews(references, texts, "nb", 40, { start: end + 1, end: layout.length }).length, 1);
+        assert.equal(inlinePreviews(references, texts, "nb", 3)[0]?.label, "En ganske…");
     });
 });
 

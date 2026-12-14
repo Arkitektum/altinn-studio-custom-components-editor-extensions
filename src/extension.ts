@@ -1,11 +1,11 @@
 import * as vscode from "vscode";
 
 import type { JsonNode, JsonString } from "./jsonTree.ts";
-import { TEXT_ID_PATTERN, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
-import { completionEntry, describeSource, hoverMarkdown, missingMessage, shortText } from "./presentation.ts";
-import { findIdOffset, previewValue } from "./appTexts.ts";
+import { TEXT_ID_PATTERN, findMissingReferences, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
+import { completionEntry, hoverMarkdown, inlinePreviews, missingMessage } from "./presentation.ts";
 import type { AppTexts } from "./appTexts.ts";
 import { TextStore } from "./textStore.ts";
+import { findIdOffset } from "./appTexts.ts";
 import { parseJsonTree } from "./jsonTree.ts";
 
 /** Layout pages, in apps with layout sets (`App/ui/<set>/layouts`) and without (`App/ui/layouts`). */
@@ -42,19 +42,15 @@ export function activate(context: vscode.ExtensionContext): void {
             diagnostics.delete(document.uri);
             return;
         }
-        const found = findReferences(trees.get(document))
-            .filter(
-                (reference) => reference.kind === "resourceBindings" && TEXT_ID_PATTERN.test(reference.node.value) && !texts.get(reference.node.value)
-            )
-            .map((reference) => {
-                const diagnostic = new vscode.Diagnostic(
-                    rangeOf(document, reference.node),
-                    missingMessage(reference.node.value),
-                    vscode.DiagnosticSeverity.Warning
-                );
-                diagnostic.source = "Altinn Custom Components";
-                return diagnostic;
-            });
+        const found = findMissingReferences(trees.get(document), (id) => texts.get(id) !== undefined).map((reference) => {
+            const diagnostic = new vscode.Diagnostic(
+                rangeOf(document, reference.node),
+                missingMessage(reference.node.value),
+                vscode.DiagnosticSeverity.Warning
+            );
+            diagnostic.source = "Altinn Custom Components";
+            return diagnostic;
+        });
         diagnostics.set(document.uri, found);
     };
 
@@ -151,19 +147,11 @@ export function activate(context: vscode.ExtensionContext): void {
                 const language = settings.get("previewLanguage", "nb");
                 const maxLength = Math.max(10, settings.get("inlinePreview.maxLength", 40));
                 const visible = { start: document.offsetAt(range.start), end: document.offsetAt(range.end) };
-                return findReferences(trees.get(document)).flatMap((reference) => {
-                    const end = reference.node.offset + reference.node.length;
-                    const info = end >= visible.start && reference.node.offset <= visible.end ? texts.get(reference.node.value) : undefined;
-                    const value = info ? previewValue(info, language) : undefined;
-                    if (!info || !value) {
-                        return [];
-                    }
-                    const hint = new vscode.InlayHint(document.positionAt(end), shortText(value.value, maxLength) || "(empty)");
+                return inlinePreviews(findReferences(trees.get(document)), texts, language, maxLength, visible).map((preview) => {
+                    const hint = new vscode.InlayHint(document.positionAt(preview.offset), preview.label);
                     hint.paddingLeft = true;
-                    hint.tooltip = markdown(
-                        `${hoverMarkdown(info, texts.packageVersion)}\n\nShown: ${value.language}, ${describeSource(value, texts.packageVersion).toLowerCase()}`
-                    );
-                    return [hint];
+                    hint.tooltip = markdown(preview.tooltip);
+                    return hint;
                 });
             }
         }),

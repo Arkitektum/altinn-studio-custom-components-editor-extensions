@@ -102,3 +102,13 @@ function isTextExpression(items: JsonNode[]): boolean {
     const [name] = items;
     return name?.type === "string" && name.value === "text";
 }
+
+/**
+ * The ids in `resourceBindings` that neither the app nor the package has, which the components package shows as nothing
+ * or as the id itself. Only `resourceBindings`: elsewhere app-frontend shows a string it does not know as literal text.
+ */
+export function findMissingReferences(root: JsonNode | undefined, has: (id: string) => boolean): TextReference[] {
+    return findReferences(root).filter(
+        (reference) => reference.kind === "resourceBindings" && TEXT_ID_PATTERN.test(reference.node.value) && !has(reference.node.value)
+    );
+}
