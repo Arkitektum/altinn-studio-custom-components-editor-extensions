@@ -15,7 +15,7 @@ LSP4IJ can only match files by type or name, not by path, so the server gets eve
 Needs Rider 2025.3 or later, Node.js on `PATH`, and LSP4IJ 0.30.3 or later.
 
 1. In Rider, open Settings, Plugins, Marketplace, search for **LSP4IJ** and install it. Restart Rider if asked.
-2. Download `language-server` from the latest run of the "CI" workflow under the repository's Actions tab, and unzip it somewhere it can stay, such as your home folder.
+2. Download `altinn-studio-custom-components-language-server-<version>.zip` from the latest release on GitHub, and unzip it somewhere it can stay, such as your home folder. It unzips to a `language-server` folder. To test a build that is not released yet, download `language-server` from a run of the "CI" workflow under the repository's Actions tab instead.
 3. Open Settings, Languages & Frameworks, Language Servers (LSP4IJ), and add a language server (the **+** button). Choose **Import template...** and pick the `lsp4ij-template` folder from the download.
 4. On the Server tab, set **Working directory** to the unzipped `language-server` folder, the one with `server.js` in it. Leave the command as it is (`node server.js --stdio`): it finds `server.js` there. Choose OK.
 

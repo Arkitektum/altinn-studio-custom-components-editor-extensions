@@ -6,6 +6,8 @@ on:
     pull_request:
         branches: ["main"]
     workflow_dispatch:
+    # The release workflow builds the .vsix with this same job.
+    workflow_call:
 
 permissions:
     contents: read

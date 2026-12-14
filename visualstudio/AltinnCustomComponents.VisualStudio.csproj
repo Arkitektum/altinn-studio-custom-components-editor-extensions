@@ -13,7 +13,8 @@
     <LangVersion>12</LangVersion>
     <Nullable>enable</Nullable>
     <RootNamespace>AltinnCustomComponents.VisualStudio</RootNamespace>
-    <Version>0.2.0</Version>
+    <!-- One version for the whole repository: package.json's, which the release tag is checked against. -->
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../package.json')), '(?&lt;="version"\s*:\s*")\d+\.\d+\.\d+').Value)</Version>
     <!-- Loads the VSSDK's VSIX targets into this SDK-style project. Only on Windows, where the VSIX tooling runs. -->
     <VSSDKBuildToolsAutoSetup Condition="'$(OS)' == 'Windows_NT'">true</VSSDKBuildToolsAutoSetup>
     <GeneratePkgDefFile>false</GeneratePkgDefFile>
@@ -43,6 +44,13 @@
     <Content Include="..\out\*.js" Exclude="..\out\extension.js" Link="server\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" IncludeInVSIX="true" />
     <Content Include="..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" IncludeInVSIX="true" />
   </ItemGroup>
+
+  <!-- The manifest's version, as |%CurrentProject%;GetVsixVersion| in source.extension.vsixmanifest. -->
+  <Target Name="GetVsixVersion" Returns="$(Version)" />
+
+  <Target Name="CheckVersion" BeforeTargets="BeforeBuild">
+    <Error Condition="'$(Version)' == ''" Text="No x.y.z version found in ../package.json." />
+  </Target>
 
   <Target Name="CheckLanguageServerBuilt" BeforeTargets="BeforeBuild">
     <Error Condition="!Exists('..\out\server.js')" Text="out/server.js is missing. Run `yarn build` in the repository root first: the extension ships the language server." />

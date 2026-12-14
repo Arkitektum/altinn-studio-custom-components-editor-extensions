@@ -31,7 +31,7 @@ A fresh clone has neither `node_modules` nor `wwwroot` until it is built, so onl
 
 ## Visual Studio and Rider (proof of concept)
 
-The same texts are on their way to Visual Studio and JetBrains Rider, through a language server ([`src/server.ts`](src/server.ts)) that answers hover and completion on text ids. Rider starts it through LSP4IJ. Visual Studio does not run language servers for its own JSON type, so its extension starts the server itself and adds hover and completion through Visual Studio's editor API. Setup and a test sheet for each are in [`visualstudio/README.md`](visualstudio/README.md) and [`rider/README.md`](rider/README.md). Neither is released, CI attaches them to its runs as artifacts.
+The same texts are in Visual Studio and JetBrains Rider, through a language server ([`src/server.ts`](src/server.ts)) that answers hover and completion on text ids. Rider starts it through LSP4IJ. Visual Studio does not run language servers for its own JSON type, so its extension starts the server itself and adds hover and completion through Visual Studio's editor API. Both are attached to each release beside the VS Code extension. Setup and a test sheet for each are in [`visualstudio/README.md`](visualstudio/README.md) and [`rider/README.md`](rider/README.md).
 
 ## Installation
 
@@ -125,7 +125,13 @@ Run `yarn build` again and reload that window (**Developer: Reload Window**) aft
 ### Releasing
 
 1. Raise `version` in `package.json` and commit.
-2. Create a GitHub release tagged `v<version>`. After a reviewer approves the `release` environment, the release workflow checks the tag against `package.json`, runs the checks, packages the extension and attaches the `.vsix` to the release.
+2. Create a GitHub release tagged `v<version>`. The release workflow checks the tag against `package.json`, runs the checks and builds three files, each with the version in its name:
+    - `altinn-studio-custom-components-vscode-<version>.vsix`, the VS Code extension
+    - `altinn-studio-custom-components-visualstudio-<version>.vsix`, the Visual Studio extension, built on Windows by the same job as the "Visual Studio extension" workflow
+    - `altinn-studio-custom-components-language-server-<version>.zip`, the language server and the LSP4IJ template for Rider
+3. After a reviewer approves the `release` environment, the workflow attaches the three files to the release. Only that last job may write to the repository.
+
+`package.json` holds the one version for all three: the Visual Studio project reads it from there too.
 
 ### Why the package is written here
 

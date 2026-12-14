@@ -47,8 +47,8 @@ For a teammate with Visual Studio. Please report the answers to each numbered qu
 **Install**
 
 1. If the 0.1 proof of concept is installed, uninstall it first: Extensions, Manage Extensions, Installed, "Altinn Custom Components" 0.1.x, Uninstall, and restart Visual Studio.
-2. Download `visualstudio-extension` from the latest run of the "Visual Studio extension" workflow under the repository's Actions tab, and unzip it.
-3. Close Visual Studio, double-click `altinn-studio-custom-components-visualstudio.vsix` and install it. Did it install? If the installer says "This extension is not installable on any currently installed products", Visual Studio is older than 17.14: update it (Help, Check for Updates, or the Visual Studio Installer) and try again.
+2. Download `altinn-studio-custom-components-visualstudio-<version>.vsix` from the latest release on GitHub. To test a build that is not released yet, download `visualstudio-extension` from a run of the "Visual Studio extension" workflow under the repository's Actions tab instead, and unzip it.
+3. Close Visual Studio, double-click the `.vsix` and install it. Did it install? If the installer says "This extension is not installable on any currently installed products", Visual Studio is older than 17.14: update it (Help, Check for Updates, or the Visual Studio Installer) and try again.
 
 **Hover**
 
