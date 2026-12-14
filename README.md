@@ -36,6 +36,8 @@ The extension is not on the Marketplace. Each release has a `.vsix` file attache
 1. Download `altinn-studio-custom-components-vscode-<version>.vsix` from the [releases](https://github.com/Arkitektum/altinn-studio-custom-components-vscode/releases).
 2. In VS Code, open the Extensions view, choose **...** at the top and then **Install from VSIX...**, and pick the file. Or run `code --install-extension altinn-studio-custom-components-vscode-<version>.vsix`.
 
+On a Mac the `code` command is not there until you run **Shell Command: Install 'code' command in PATH** from the Command Palette in VS Code. Installing from the Extensions view works without it.
+
 VS Code 1.100 or later is needed. A newer release is installed the same way, over the old one.
 
 ## Settings
