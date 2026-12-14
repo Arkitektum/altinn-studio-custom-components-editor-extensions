@@ -1,0 +1,130 @@
+# Altinn Custom Components for VS Code
+
+![CI](https://github.com/Arkitektum/altinn-studio-custom-components-vscode/actions/workflows/ci.yml/badge.svg)
+
+A VS Code extension for editing the layouts of an Altinn app in a local clone. It knows the text resources a layout can name, the app's own in `App/config/texts` and those of [`@arkitektum/altinn-studio-custom-components`](https://github.com/Arkitektum/altinn-studio-custom-components), and shows what each id says.
+
+In layout files (`App/ui/<layout set>/layouts/*.json` and `App/ui/layouts/*.json`) it offers:
+
+- **Completion** of text ids inside `resourceBindings`, `textResourceBindings` and `["text", id]` expressions, each with its text and whether it comes from the app or the package.
+- **Hover** on an id, with its text in each of the app's languages and where each comes from. A text the app also has in the package is marked as repeating or replacing the package's, with the package's text beside it when they differ.
+- **Inline preview** of the text after each id, in the language you choose.
+- **Go to definition** from an id to its entry in the app's resource file, or in the package's.
+- **Warnings** for ids in `resourceBindings` that neither the app nor the package has.
+
+## Where the texts come from
+
+The extension finds the app from the layout's path: the `App` folder above `ui`. It reads:
+
+- The app's texts from `App/config/texts/resource.<lang>.json`. The app supports the languages it has a file for, as app-frontend decides, so only those are shown.
+- The package's texts from the installed package, `App/node_modules/@arkitektum/altinn-studio-custom-components/dist`, or from the copy the app's build makes in `App/wwwroot/altinn-studio-custom-components` when the package is not installed. The installed package comes first because it is what the next build copies: after `npm install` of a new version the wwwroot copy is behind until the app is built again.
+
+The app's text wins over the package's, the same rule the components and the AltinnApps texts endpoint follow. Unsaved changes to an open resource file are shown at once, and while a resource file is not valid JSON in the middle of an edit, its last valid texts are kept.
+
+A fresh clone has neither `node_modules` nor `wwwroot` until it is built, so only the app's own texts are known until then. The hover names the package version the texts were read from.
+
+### What it does not check
+
+- Text ids in `textResourceBindings` and text expressions are not warned about, since app-frontend also reads its own keys (`general.edit` and the like) and literal text there.
+- Expressions are not evaluated. In `textResourceBindings` the results of an `if` are taken as ids and its condition is left alone. Other expressions are only looked into for `["text", id]`.
+- Variables (`{0}`) in a text are shown as written.
+
+## Installation
+
+The extension is not on the Marketplace. Each release has a `.vsix` file attached:
+
+1. Download `altinn-studio-custom-components-vscode-<version>.vsix` from the [releases](https://github.com/Arkitektum/altinn-studio-custom-components-vscode/releases).
+2. In VS Code, open the Extensions view, choose **...** at the top and then **Install from VSIX...**, and pick the file. Or run `code --install-extension altinn-studio-custom-components-vscode-<version>.vsix`.
+
+VS Code 1.100 or later is needed. A newer release is installed the same way, over the old one.
+
+## Settings
+
+| Setting                                          | Default | What it does                                                                                                    |
+| ------------------------------------------------ | ------- | --------------------------------------------------------------------------------------------------------------- |
+| `altinnCustomComponents.previewLanguage`         | `nb`    | The language of the inline preview and completion details. The app's first language if it has none in this one. |
+| `altinnCustomComponents.inlinePreview.enabled`   | `true`  | Show the text after each id.                                                                                    |
+| `altinnCustomComponents.inlinePreview.maxLength` | `40`    | Cut the inline preview to this many characters.                                                                 |
+| `altinnCustomComponents.diagnostics.enabled`     | `true`  | Warn about unknown ids in `resourceBindings`.                                                                   |
+
+VS Code's own `editor.inlayHints.enabled` also switches the inline preview off, or shows it only while a key is held.
+
+## Related repositories
+
+Eight repositories work together. Two families of published packages, each with the applications that use them, and an editor extension:
+
+```text
+A ──▶ B   A depends on the published package B
+A ┄┄▶ B   A calls B over HTTP while running
+A ··▶ B   A reads B's files on disk while running
+
+  altinn-studio-custom-components-docs ───────────────────────────┐
+         │                                                        │
+         ▼                                                        ▼
+  altinn-studio-custom-components ─────────────────▶ altinn-studio-custom-components-utils
+     ▲          ┆
+     │          ┆ Statistics page
+     │          ▼
+  Altinn apps   altinn-studio-custom-components-api ──┬──▶ ftpb-app-catalogue    ◀──┬── altinn-studio-api-tools
+     ▲                                                └──▶ ftpb-testmotor-client ◀──┘
+     ·
+     · texts, and the components package the app has installed
+     ·
+  altinn-studio-custom-components-vscode
+```
+
+| Repository                               | Published as                                        | Depends on                                                                 | Used by                                                                                                |
+| ---------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `altinn-studio-custom-components-utils`  | `@arkitektum/altinn-studio-custom-components-utils` |                                                                            | `altinn-studio-custom-components` (bundled into its `main.js`), `altinn-studio-custom-components-docs` |
+| `altinn-studio-custom-components`        | `@arkitektum/altinn-studio-custom-components`       | `altinn-studio-custom-components-utils`, `@arkitektum/client-logger`       | Altinn apps (copied into `App/wwwroot`), `altinn-studio-custom-components-docs`                        |
+| `altinn-studio-custom-components-docs`   | Not published, deployed to GitHub Pages             | `altinn-studio-custom-components`, `altinn-studio-custom-components-utils` |                                                                                                        |
+| `altinn-studio-custom-components-api`    | Not published, runs locally                         | `ftpb-app-catalogue`, `ftpb-testmotor-client`                              | The Statistics page in `altinn-studio-custom-components`, over HTTP                                    |
+| `altinn-studio-api-tools`                | Not published, runs locally                         | `ftpb-app-catalogue`, `ftpb-testmotor-client`                              |                                                                                                        |
+| `altinn-studio-custom-components-vscode` | Not published, a `.vsix` attached to each release   |                                                                            | Developers editing Altinn app layouts in VS Code                                                       |
+| `ftpb-app-catalogue`                     | `@arkitektum/ftpb-app-catalogue`                    |                                                                            | `altinn-studio-custom-components-api`, `altinn-studio-api-tools`                                       |
+| `ftpb-testmotor-client`                  | `@arkitektum/ftpb-testmotor-client`                 |                                                                            | `altinn-studio-custom-components-api`, `altinn-studio-api-tools`                                       |
+
+While running, `altinn-studio-custom-components-api` reads the Altinn apps' files from Altinn Studio and the components package's versions and files from npm, and `altinn-studio-api-tools` posts test data into Altinn apps running in LocalTest. Both read example data from the FtPB testmotor through `ftpb-testmotor-client`. `altinn-studio-custom-components-vscode` reads an app's texts, and the resource files of the components package the app has installed, from the app's clone.
+
+Every dependency is installed from the registry, so a change that spans repositories is released in dependency order: `altinn-studio-custom-components-utils` before `altinn-studio-custom-components`, both before `altinn-studio-custom-components-docs`, and `ftpb-app-catalogue` or `ftpb-testmotor-client` before the two applications. Each consumer then takes the new version with `yarn up <package>`.
+
+### How the extension uses the components package
+
+It has no dependency on the package. It reads the `resource.<lang>.json` files the package ships in `dist`, in the shape `{ "language", "resources": [{ "id", "value" }] }`, from wherever the app has them. A change to that shape or to where the files sit in the package has to be followed here.
+
+## Development
+
+```bash
+yarn install
+yarn lint
+yarn typecheck
+yarn test
+yarn build         # compiles src to out/
+yarn package       # builds, then writes altinn-studio-custom-components-vscode-<version>.vsix
+yarn format        # prettier --write
+yarn format:check  # prettier --check
+```
+
+To try a change, build it and open an app clone in a VS Code window that loads the extension from this folder:
+
+```bash
+yarn build
+code --extensionDevelopmentPath="$PWD" ../path/to/app-clone
+```
+
+Run `yarn build` again and reload that window (**Developer: Reload Window**) after each change.
+
+`yarn test` runs Node's built-in test runner on the TypeScript sources. Node 24 or later is needed.
+
+### Releasing
+
+1. Raise `version` in `package.json` and commit.
+2. Create a GitHub release tagged `v<version>`. After a reviewer approves the `release` environment, the release workflow checks the tag against `package.json`, runs the checks, packages the extension and attaches the `.vsix` to the release.
+
+### Why the package is written here
+
+Microsoft's packaging tool, `@vscode/vsce`, depends on `@vscode/vsce-sign`, which is under a proprietary Microsoft licence. [`scripts/packageVsix.mts`](scripts/packageVsix.mts) writes the `.vsix` with Node's own zlib instead: the extension under `extension/`, an `extension.vsixmanifest` and a `[Content_Types].xml`, as vsce does for an extension installed from a file.
+
+## Licence
+
+[MIT](./LICENSE)
