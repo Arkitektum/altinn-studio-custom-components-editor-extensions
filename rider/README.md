@@ -4,9 +4,9 @@ JetBrains Rider support, a proof of concept. Rider runs the language server (`..
 
 ## Contents
 
-| Path                                     | What it holds                                                                                                         |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `altinn-custom-components/template.json` | The LSP4IJ template: runs `node "<path to server.js>" --stdio` for JSON files, and asks for the path when it is added |
+| Path                                     | What it holds                                                                                           |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `altinn-custom-components/template.json` | The LSP4IJ template: runs `node server.js --stdio` for JSON files, in the working directory you give it |
 
 LSP4IJ can only match files by type or name, not by path, so the server gets every JSON file and answers nothing outside `App/ui/**/layouts`.
 
@@ -17,7 +17,7 @@ Needs Rider 2025.3 or later, Node.js on `PATH`, and LSP4IJ 0.30.3 or later.
 1. In Rider, open Settings, Plugins, Marketplace, search for **LSP4IJ** and install it. Restart Rider if asked.
 2. Download `language-server` from the latest run of the "CI" workflow under the repository's Actions tab, and unzip it somewhere it can stay, such as your home folder.
 3. Open Settings, Languages & Frameworks, Language Servers (LSP4IJ), and add a language server (the **+** button). Choose **Import template...** and pick the `lsp4ij-template` folder from the download.
-4. On the Server tab, fill in the path to `server.js` from the download, and choose OK.
+4. On the Server tab, set **Working directory** to the unzipped `language-server` folder, the one with `server.js` in it. Leave the command as it is (`node server.js --stdio`): it finds `server.js` there. Choose OK.
 
 ## Test sheet
 

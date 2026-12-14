@@ -1,14 +1,8 @@
 {
     "name": "Altinn Custom Components",
     "programArgs": {
-        "default": "node \"${input:serverpath}\" --stdio"
+        "default": "node server.js --stdio"
     },
-    "inputs": [
-        {
-            "id": "serverpath",
-            "description": "Path to server.js in the unpacked language-server download"
-        }
-    ],
     "minLsp4ijVersion": "0.30.3",
     "transports": [
         {
