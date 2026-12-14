@@ -1,0 +1,260 @@
+/**
+ * A stand-in for the parts of VS Code's API the extension uses, so `extension.test.mts` can activate it in plain Node and
+ * call its providers the way the editor would. It records what the extension registers and lets a test open documents
+ * and change settings. Behaviour is modelled on VS Code's where the extension depends on it (offsets and positions,
+ * document filters, `get` with a default), and left out everywhere else.
+ */
+
+type Listener<T> = (value: T) => void;
+
+export class Position {
+    readonly line: number;
+    readonly character: number;
+    constructor(line: number, character: number) {
+        this.line = line;
+        this.character = character;
+    }
+}
+
+export class Range {
+    readonly start: Position;
+    readonly end: Position;
+    constructor(start: Position, end: Position) {
+        this.start = start;
+        this.end = end;
+    }
+}
+
+export class Uri {
+    readonly scheme: string;
+    readonly fsPath: string;
+    private constructor(scheme: string, fsPath: string) {
+        this.scheme = scheme;
+        this.fsPath = fsPath;
+    }
+    static file(path: string): Uri {
+        return new Uri("file", path);
+    }
+    toString(): string {
+        return `${this.scheme}://${this.fsPath}`;
+    }
+}
+
+export class Location {
+    readonly uri: Uri;
+    readonly range: Position;
+    constructor(uri: Uri, range: Position) {
+        this.uri = uri;
+        this.range = range;
+    }
+}
+
+export class MarkdownString {
+    readonly value: string;
+    supportHtml = false;
+    constructor(value: string) {
+        this.value = value;
+    }
+}
+
+export const CompletionItemKind = { Text: 18 };
+export const DiagnosticSeverity = { Error: 0, Warning: 1 };
+
+export class CompletionItem {
+    readonly label: string | { label: string; description?: string };
+    readonly kind: number;
+    range?: Range;
+    detail?: string;
+    documentation?: MarkdownString;
+    constructor(label: string | { label: string; description?: string }, kind: number) {
+        this.label = label;
+        this.kind = kind;
+    }
+}
+
+export class Hover {
+    readonly contents: MarkdownString | string;
+    readonly range?: Range;
+    constructor(contents: MarkdownString | string, range?: Range) {
+        this.contents = contents;
+        this.range = range;
+    }
+}
+
+export class InlayHint {
+    readonly position: Position;
+    readonly label: string;
+    paddingLeft?: boolean;
+    tooltip?: MarkdownString;
+    constructor(position: Position, label: string) {
+        this.position = position;
+        this.label = label;
+    }
+}
+
+export class Diagnostic {
+    readonly range: Range;
+    readonly message: string;
+    readonly severity: number;
+    source?: string;
+    constructor(range: Range, message: string, severity: number) {
+        this.range = range;
+        this.message = message;
+        this.severity = severity;
+    }
+}
+
+export class EventEmitter<T> {
+    private readonly listeners: Listener<T>[] = [];
+    fired = 0;
+    readonly event = (listener: Listener<T>): { dispose(): void } => {
+        this.listeners.push(listener);
+        return { dispose: () => undefined };
+    };
+    fire(value: T): void {
+        this.fired++;
+        this.listeners.forEach((listener) => listener(value));
+    }
+    dispose(): void {}
+}
+
+export class FakeDocument {
+    readonly uri: Uri;
+    readonly languageId: string;
+    version = 1;
+    private text: string;
+    constructor(path: string, text: string, languageId = "json") {
+        this.uri = Uri.file(path);
+        this.text = text;
+        this.languageId = languageId;
+    }
+    getText(): string {
+        return this.text;
+    }
+    setText(text: string): void {
+        this.text = text;
+        this.version++;
+    }
+    offsetAt(position: Position): number {
+        const lines = this.text.split("\n");
+        return lines.slice(0, position.line).reduce((sum, line) => sum + line.length + 1, 0) + position.character;
+    }
+    positionAt(offset: number): Position {
+        const before = this.text.slice(0, offset);
+        const line = before.split("\n").length - 1;
+        return new Position(line, offset - (before.lastIndexOf("\n") + 1));
+    }
+}
+
+interface DocumentFilter {
+    language?: string;
+    scheme?: string;
+    pattern?: string;
+}
+
+/** VS Code's glob subset the extension uses: `**` for any folders, `*` within one. */
+function globToRegExp(glob: string): RegExp {
+    const source = glob
+        .split("**/")
+        .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*"))
+        .join("(?:.*/)?");
+    return new RegExp(`^${source.startsWith("(?:") ? "" : "(?:.*/)?"}${source}$`);
+}
+
+function matchScore(selector: DocumentFilter, document: FakeDocument): number {
+    if (selector.language && selector.language !== document.languageId) {
+        return 0;
+    }
+    if (selector.scheme && selector.scheme !== document.uri.scheme) {
+        return 0;
+    }
+    if (selector.pattern && !globToRegExp(selector.pattern).test(document.uri.fsPath.replace(/\\/g, "/"))) {
+        return 0;
+    }
+    return 10;
+}
+
+/** What the extension registered, and the state a test controls. */
+export const fake = {
+    settings: {} as Record<string, unknown>,
+    documents: [] as FakeDocument[],
+    completion: [] as {
+        selector: DocumentFilter;
+        provider: { provideCompletionItems(d: FakeDocument, p: Position): CompletionItem[] | undefined };
+    }[],
+    hover: [] as { selector: DocumentFilter; provider: { provideHover(d: FakeDocument, p: Position): Hover | undefined } }[],
+    inlayHints: [] as {
+        selector: DocumentFilter;
+        provider: { provideInlayHints(d: FakeDocument, r: Range): InlayHint[]; onDidChangeInlayHints: unknown };
+    }[],
+    definition: [] as { selector: DocumentFilter; provider: { provideDefinition(d: FakeDocument, p: Position): Location[] | undefined } }[],
+    diagnostics: new Map() as Map<string, Diagnostic[]>,
+    listeners: {
+        open: [] as Listener<FakeDocument>[],
+        change: [] as Listener<{ document: FakeDocument }>[],
+        close: [] as Listener<FakeDocument>[],
+        configuration: [] as Listener<{ affectsConfiguration(section: string): boolean }>[]
+    },
+    reset(): void {
+        this.settings = {};
+        this.documents = [];
+        this.completion = [];
+        this.hover = [];
+        this.inlayHints = [];
+        this.definition = [];
+        this.diagnostics.clear();
+        this.listeners = { open: [], change: [], close: [], configuration: [] };
+    }
+};
+
+const disposable = { dispose: () => undefined };
+
+export const languages = {
+    match: (selector: DocumentFilter, document: FakeDocument): number => matchScore(selector, document),
+    registerCompletionItemProvider: (selector: DocumentFilter, provider: (typeof fake.completion)[number]["provider"]) => {
+        fake.completion.push({ selector, provider });
+        return disposable;
+    },
+    registerHoverProvider: (selector: DocumentFilter, provider: (typeof fake.hover)[number]["provider"]) => {
+        fake.hover.push({ selector, provider });
+        return disposable;
+    },
+    registerInlayHintsProvider: (selector: DocumentFilter, provider: (typeof fake.inlayHints)[number]["provider"]) => {
+        fake.inlayHints.push({ selector, provider });
+        return disposable;
+    },
+    registerDefinitionProvider: (selector: DocumentFilter, provider: (typeof fake.definition)[number]["provider"]) => {
+        fake.definition.push({ selector, provider });
+        return disposable;
+    },
+    createDiagnosticCollection: () => ({
+        set: (uri: Uri, diagnostics: Diagnostic[]) => fake.diagnostics.set(uri.toString(), diagnostics),
+        delete: (uri: Uri) => fake.diagnostics.delete(uri.toString()),
+        dispose: () => undefined
+    })
+};
+
+export const workspace = {
+    get textDocuments(): FakeDocument[] {
+        return fake.documents;
+    },
+    getConfiguration: (section: string) => ({
+        get: (key: string, defaultValue?: unknown) => {
+            const full = `${section}.${key}`;
+            return full in fake.settings ? fake.settings[full] : defaultValue;
+        }
+    }),
+    createFileSystemWatcher: () => ({
+        onDidChange: () => disposable,
+        onDidCreate: () => disposable,
+        onDidDelete: () => disposable,
+        dispose: () => undefined
+    }),
+    onDidOpenTextDocument: (listener: Listener<FakeDocument>) => (fake.listeners.open.push(listener), disposable),
+    onDidChangeTextDocument: (listener: Listener<{ document: FakeDocument }>) => (fake.listeners.change.push(listener), disposable),
+    onDidCloseTextDocument: (listener: Listener<FakeDocument>) => (fake.listeners.close.push(listener), disposable),
+    onDidChangeConfiguration: (listener: Listener<{ affectsConfiguration(section: string): boolean }>) => (
+        fake.listeners.configuration.push(listener),
+        disposable
+    )
+};
