@@ -31,7 +31,7 @@ A fresh clone has neither `node_modules` nor `wwwroot` until it is built, so onl
 
 ## Visual Studio and Rider (proof of concept)
 
-The same texts are on their way to Visual Studio 2026 and JetBrains Rider, through a language server ([`src/server.ts`](src/server.ts)) that either editor can start. For now it only answers hovers, to find out whether each editor hands layout files to it next to its own JSON support. Setup and a test sheet for each are in [`visualstudio/README.md`](visualstudio/README.md) and [`rider/README.md`](rider/README.md). Neither is released, CI attaches them to its runs as artifacts.
+The same texts are on their way to Visual Studio and JetBrains Rider, through a language server ([`src/server.ts`](src/server.ts)) that answers hover and completion on text ids. Rider starts it through LSP4IJ. Visual Studio does not run language servers for its own JSON type, so its extension starts the server itself and adds hover and completion through Visual Studio's editor API. Setup and a test sheet for each are in [`visualstudio/README.md`](visualstudio/README.md) and [`rider/README.md`](rider/README.md). Neither is released, CI attaches them to its runs as artifacts.
 
 ## Installation
 

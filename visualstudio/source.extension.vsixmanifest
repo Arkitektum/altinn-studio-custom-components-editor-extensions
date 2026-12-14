@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
+  <Metadata>
+    <!-- A new id: the classic extension is not an update of the 0.1 proof of concept, which should be uninstalled. -->
+    <Identity Id="AltinnCustomComponents.VisualStudio.4fd48862-deae-4d47-a276-04466dc35233" Version="0.2.0" Language="en-US" Publisher="Arkitektum" />
+    <DisplayName>Altinn Custom Components</DisplayName>
+    <Description xml:space="preserve">Text resources in Altinn app layouts: completion of text ids and a hover with what each id says, from the app's texts and the components package. Needs Node.js on PATH. Proof of concept.</Description>
+    <License>LICENSE.txt</License>
+  </Metadata>
+  <Installation>
+    <!-- 17.14 is the version the editor packages are compiled against. Microsoft.VisualStudio.Community covers every edition. -->
+    <InstallationTarget Id="Microsoft.VisualStudio.Community" Version="[17.14,19.0)">
+      <ProductArchitecture>amd64</ProductArchitecture>
+    </InstallationTarget>
+    <InstallationTarget Id="Microsoft.VisualStudio.Community" Version="[17.14,19.0)">
+      <ProductArchitecture>arm64</ProductArchitecture>
+    </InstallationTarget>
+  </Installation>
+  <Prerequisites>
+    <Prerequisite Id="Microsoft.VisualStudio.Component.CoreEditor" Version="[17.14,)" DisplayName="Visual Studio core editor" />
+  </Prerequisites>
+  <Assets>
+    <Asset Type="Microsoft.VisualStudio.MefComponent" d:Source="Project" d:ProjectName="%CurrentProject%" Path="|%CurrentProject%|" />
+  </Assets>
+</PackageManifest>

@@ -1,56 +1,73 @@
 # `visualstudio`
 
-The Visual Studio extension, a proof of concept. It starts the language server (`../src/server.ts`, built to `../out/server.js`) for JSON files, and the server shows a hover on text ids in Altinn app layouts. Nothing else yet: the point is to find out whether Visual Studio gives our server layout files at all, next to its own JSON editor.
+The Visual Studio extension, a proof of concept. In Altinn app layouts it offers completion of text ids, each row leading with the id's text, and a hover with what an id says in each of the app's languages and where each text comes from. The answers come from the language server (`../src/server.ts`, built to `../out/server.js`), which the extension starts with Node.js.
 
-It is built with Microsoft's VisualStudio.Extensibility SDK (18.11), whose language server API Microsoft still marks experimental. It needs Visual Studio 2026 18.11 or later, and Node.js on `PATH`.
+It is a classic in-process extension (MEF), not one on the newer VisualStudio.Extensibility SDK. The 0.1 proof of concept was built on that SDK, and showed that Visual Studio does not run a language server for its own JSON document type: the extension loaded and saw layouts as JSON, but Visual Studio never asked for the server. The newer SDK has no other way to add hover or completion, so the extension now adds them itself and asks the server for the answers.
+
+It needs Visual Studio 2022 17.14 or later (Visual Studio 2026 included), and Node.js on `PATH`.
 
 ## Contents
 
-| Path                                         | What it holds                                                                                                                                                               |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AltinnCustomComponents.VisualStudio.csproj` | The project: SDK packages, the language server files it ships under `server/`, and the licences beside them                                                                 |
-| `AltinnCustomComponentsExtension.cs`         | The extension's name, publisher and version                                                                                                                                 |
-| `LayoutLanguageServerProvider.cs`            | Starts `node server/server.js --stdio` for JSON documents, and gives up for the session if the server cannot start                                                          |
-| `DiagnosticLog.cs`                           | Writes each step to the "Altinn Custom Components" pane in the Output window, by file name only: layouts opened, JSON documents opened, the server starting and its own log |
-| `.vsextension/string-resources.json`         | The display name of the language server                                                                                                                                     |
+| Path                                         | What it holds                                                                                                                                            |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AltinnCustomComponents.VisualStudio.csproj` | The project: the editor packages it compiles against, the language server files it ships under `server/`, and the step that keeps package assemblies out |
+| `source.extension.vsixmanifest`              | The extension's id, name, version and the Visual Studio versions it installs into                                                                        |
+| `LayoutFiles.cs`                             | Which files are layouts (the server's rule), and positions between Visual Studio and the server                                                          |
+| `LayoutServer.cs`                            | Starts the server once, keeps its copy of each layout equal to the editor's, sends it requests, and writes the log                                       |
+| `LayoutQuickInfoSource.cs`                   | The hover, from the server's `altinn/textInfo`                                                                                                           |
+| `LayoutCompletionSource.cs`                  | Completion inside a string in a layout, from the server's `textDocument/completion`, with each row's details from `altinn/textInfo`                      |
+| `TextElements.cs`                            | Lays out an id's texts as lines for a tooltip, since Visual Studio's tooltips cannot show Markdown                                                       |
 
-A language server can only be tied to a document type in Visual Studio, not to a path (the build rejects a path pattern on its own), so the server gets every JSON file and answers nothing outside `App/ui/**/layouts`.
+Hover and completion are tied to the JSON content type and do nothing outside `App/ui/**/layouts`. Visual Studio's own JSON hover and completion (from `layout.schema.json`) work as before, beside them.
+
+## Licences
+
+The project compiles against Microsoft's editor packages (`Microsoft.VisualStudio.Language` and `Microsoft.VisualStudio.Language.Intellisense` 17.14, under Microsoft's licence for Visual Studio add-ons, which forbids shipping them) and builds with `Microsoft.VSSDK.BuildTools`. Visual Studio has the editor assemblies itself, so none of them is shipped: the project drops every package assembly from its output, and the "Visual Studio extension" workflow fails if any assembly but ours is in the `.vsix`.
+
+## Log
+
+The extension writes what it does to `%TEMP%\altinn-custom-components-visualstudio.log`, started afresh in each Visual Studio session: Node starting, each layout and request by file name, and failures. Only file names are written, never folders, since a path can hold the user's name. Open it by typing `%TEMP%\altinn-custom-components-visualstudio.log` in the File Explorer address bar.
 
 ## Building
 
-The `.vsix` can only be written on Windows. CI does it in the "Visual Studio extension" workflow and attaches it to the run as `visualstudio-extension`. To build it yourself on Windows, with Node.js 24 and the .NET 10 SDK:
+The `.vsix` can only be written on Windows, with Visual Studio's MSBuild. CI does it in the "Visual Studio extension" workflow and attaches it to the run as `visualstudio-extension`. To build it yourself on Windows, with Node.js 24 and Visual Studio 2022 or 2026 (with the "Visual Studio extension development" workload):
 
 ```bash
 yarn install
 yarn build
-dotnet build visualstudio/AltinnCustomComponents.VisualStudio.csproj --configuration Release
+msbuild visualstudio/AltinnCustomComponents.VisualStudio.csproj /restore /p:Configuration=Release
 ```
 
-On macOS and Linux `dotnet build ... -p:EnableWindowsTargeting=true` compiles and checks the code, but writes no `.vsix`.
+On macOS and Linux `dotnet build visualstudio/AltinnCustomComponents.VisualStudio.csproj -p:EnableWindowsTargeting=true` compiles and checks the code, but writes no `.vsix`.
 
 ## Test sheet
 
-For a teammate with Visual Studio 2026. Please report the answers to each numbered question.
+For a teammate with Visual Studio. Please report the answers to each numbered question.
 
 **Install**
 
-1. Download `visualstudio-extension` from the latest run of the "Visual Studio extension" workflow under the repository's Actions tab, and unzip it.
-2. Close Visual Studio, double-click `altinn-studio-custom-components-visualstudio.vsix` and install it. Did it install? Did it ask for administrator rights? If the installer says "This extension is not installable on any currently installed products", Visual Studio is older than 18.11: update it (Help, Check for Updates, or the Visual Studio Installer) and try again.
+1. If the 0.1 proof of concept is installed, uninstall it first: Extensions, Manage Extensions, Installed, "Altinn Custom Components" 0.1.x, Uninstall, and restart Visual Studio.
+2. Download `visualstudio-extension` from the latest run of the "Visual Studio extension" workflow under the repository's Actions tab, and unzip it.
+3. Close Visual Studio, double-click `altinn-studio-custom-components-visualstudio.vsix` and install it. Did it install? If the installer says "This extension is not installable on any currently installed products", Visual Studio is older than 17.14: update it (Help, Check for Updates, or the Visual Studio Installer) and try again.
 
-**In a layout**
+**Hover**
 
-3. Open a clone of an Altinn app, and a layout file such as `App/ui/form/layouts/DisplayLayout.json`.
-4. Hover a text id in `resourceBindings`, such as `"resource.title"`. Does a hover appear with a table of languages, texts and sources? Take a screenshot.
-5. Does the table show as a table, or as text with `|` characters? Is `<br>` shown as text anywhere?
-6. Do Visual Studio's own JSON hovers and completions (from `layout.schema.json`) still work as before in the same file?
-7. Hover an id that does not exist, such as one you make up. Does a hover say it is not in the app's texts or the components package?
+4. Open a clone of an Altinn app, and a layout file such as `App/ui/form/layouts/DisplayLayout.json`.
+5. Hover a text id in `resourceBindings`, such as `"resource.title"`. Does a tooltip show the id, then each language's text, and where each comes from? Take a screenshot.
+6. Hover an id that does not exist, such as one you make up. Does the tooltip say it is not in the app's texts or the components package?
+
+**Completion**
+
+7. Inside the quotes of a text id in `resourceBindings`, delete the id and type a few letters of a text you know, such as `tittel`. Does a list appear with texts on the left and ids on the right? Take a screenshot.
+8. Select a row. Do its details show the id's texts in every language?
+9. Choose a row. Is the id put between the quotes, replacing what you typed?
 
 **Elsewhere**
 
-8. Open an ordinary JSON file outside `App/ui/**/layouts`, such as `appsettings.json`, and hover a string. Nothing from this extension should appear. Do Visual Studio's own JSON features still work there?
+10. Do Visual Studio's own JSON hovers and completions still work as before, in the layout and in an ordinary JSON file such as `appsettings.json`? Nothing from this extension should appear in `appsettings.json`.
 
 **If nothing appears**
 
-9. Run `node --version` in a terminal. Which version, if any?
-10. Which Visual Studio version is it (Help, About Microsoft Visual Studio)?
-11. Open View, Output, and choose "Altinn Custom Components" in the "Show output from" list. Copy everything it shows, after opening a layout and hovering an id. If that choice is missing from the list, say so: it means the extension never loaded.
+11. Run `node --version` in a terminal. Which version, if any?
+12. Which Visual Studio version is it (Help, About Microsoft Visual Studio)?
+13. Open `%TEMP%\altinn-custom-components-visualstudio.log` and send what it says. If there is no such file, say so: it means the extension never ran.

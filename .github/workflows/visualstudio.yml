@@ -49,10 +49,21 @@ jobs:
               with:
                   dotnet-version: "10.0.x"
 
+            # The VSIX tasks need Visual Studio's own MSBuild, which the Windows runner has. vswhere ships with it.
             - name: Build the extension
-              run: dotnet build visualstudio/AltinnCustomComponents.VisualStudio.csproj --configuration Release
+              shell: pwsh
+              run: |
+                  $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+                  $msbuild = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
+                  if (-not $msbuild) {
+                      Write-Error "No MSBuild from Visual Studio found on the runner."
+                      exit 1
+                  }
+                  & $msbuild visualstudio/AltinnCustomComponents.VisualStudio.csproj /restore /p:Configuration=Release /verbosity:minimal
+                  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-            # Fails when no .vsix was written, and lists what went into it, so it is plain which files are shipped.
+            # Fails when no .vsix was written, lists what went into it, and fails if any assembly but ours is in it: the
+            # editor packages' licence forbids shipping them, and Visual Studio has its own.
             - name: Find the .vsix and list its contents
               shell: pwsh
               run: |
@@ -63,7 +74,13 @@ jobs:
                       exit 1
                   }
                   Add-Type -AssemblyName System.IO.Compression.FileSystem
-                  [System.IO.Compression.ZipFile]::OpenRead($vsix.FullName).Entries | ForEach-Object { $_.FullName }
+                  $entries = [System.IO.Compression.ZipFile]::OpenRead($vsix.FullName).Entries | ForEach-Object { $_.FullName }
+                  $entries
+                  $foreign = $entries | Where-Object { $_ -like "*.dll" -and $_ -ne "AltinnCustomComponents.VisualStudio.dll" }
+                  if ($foreign) {
+                      Write-Error "Assemblies that must not be shipped are in the .vsix: $($foreign -join ', ')"
+                      exit 1
+                  }
                   New-Item -ItemType Directory -Force -Path artifacts | Out-Null
                   Copy-Item $vsix.FullName artifacts/altinn-studio-custom-components-visualstudio.vsix
 

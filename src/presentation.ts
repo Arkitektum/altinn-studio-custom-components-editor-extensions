@@ -1,4 +1,8 @@
-import type { TextInfo, TextValue } from "./appTexts.ts";
+import type { AppTexts, TextInfo, TextValue } from "./appTexts.ts";
+import { previewValue } from "./appTexts.ts";
+
+/** How much of a text a completion row shows before the id beside it. */
+export const COMPLETION_TEXT_LENGTH = 60;
 
 const LANGUAGE_NAMES: Record<string, string> = { nb: "Bokmål", nn: "Nynorsk", en: "English" };
 
@@ -30,6 +34,51 @@ export function hoverMarkdown(info: TextInfo, packageVersion: string | undefined
         return `| ${languageName(value.language)} | ${tableCell(value.value)}${replaced} | ${describeSource(value, packageVersion)} |`;
     });
     return [`**${escapeMarkdown(info.id)}**`, "", "| Language | Text | Source |", "| --- | --- | --- |", ...rows].join("\n");
+}
+
+/** One language's row of a hover, as plain data for editors that cannot show Markdown, such as Visual Studio. */
+export interface TextRow {
+    language: string;
+    text: string;
+    /** The package's text, when the app replaces it with a different one. */
+    packageText?: string;
+    source: string;
+}
+
+/** The rows of the hover for a known id, the same as `hoverMarkdown` shows. */
+export function textRows(info: TextInfo, packageVersion: string | undefined): TextRow[] {
+    return info.values.map((value) => ({
+        language: languageName(value.language),
+        text: value.value,
+        ...(value.source === "app" && value.packageValue !== undefined && value.packageValue !== value.value
+            ? { packageText: value.packageValue }
+            : {}),
+        source: describeSource(value, packageVersion)
+    }));
+}
+
+/** What a completion row for an id shows, in every editor. */
+export interface CompletionEntry {
+    id: string;
+    /** The row's label: the id's text, shortened, since ids are long and alike. The id sits beside it. */
+    text: string;
+    /** Typing either the id or words from its text finds the row. */
+    filterText: string;
+    /** The language shown and where its text comes from. */
+    detail?: string;
+    info?: TextInfo;
+}
+
+export function completionEntry(texts: AppTexts, id: string, previewLanguage: string): CompletionEntry {
+    const info = texts.get(id);
+    const value = info ? previewValue(info, previewLanguage) : undefined;
+    return {
+        id,
+        text: value ? shortText(value.value, COMPLETION_TEXT_LENGTH) || "(empty)" : id,
+        filterText: value ? `${id} ${value.value}` : id,
+        ...(value ? { detail: `${languageName(value.language)}: ${describeSource(value, texts.packageVersion)}` } : {}),
+        ...(info ? { info } : {})
+    };
 }
 
 /** The hover for an id neither source has, written where the components package reads it. */

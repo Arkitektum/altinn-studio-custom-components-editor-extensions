@@ -1,28 +1,42 @@
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import type { AppTexts, TextInfo } from "./appTexts.ts";
 import { TEXT_ID_PATTERN, findReferenceAt, findStringAt } from "./textReferences.ts";
-import { hoverMarkdown, missingMessage } from "./presentation.ts";
+import { completionEntry, hoverMarkdown, missingMessage, textRows } from "./presentation.ts";
 import { ERROR_CODES } from "./jsonRpc.ts";
 import type { JsonRpcMessage } from "./jsonRpc.ts";
+import type { JsonString } from "./jsonTree.ts";
 import { TextStore } from "./textStore.ts";
 import { isLayoutPath } from "./textStore.ts";
 import { parseJsonTree } from "./jsonTree.ts";
 
 /**
- * The language server for editors other than VS Code: Visual Studio and JetBrains Rider. It answers hover on text ids
- * in layout files, from the same modules the VS Code extension uses.
+ * The language server for editors other than VS Code: Visual Studio and JetBrains Rider. It answers hover and
+ * completion on text ids in layout files, from the same modules the VS Code extension uses. Visual Studio cannot show
+ * Markdown in its tooltips, so it asks `altinn/textInfo` for the same texts as plain rows instead.
  *
  * Editors that cannot limit a server to a path, such as Rider through LSP4IJ, send it every JSON file, so the server
  * answers nothing for a file outside `App/ui/.../layouts`.
- *
- * This is a proof of concept: hover only, to find out whether each editor gives the server layout files at all next to
- * its own JSON support.
  */
 
 interface Position {
     line: number;
     character: number;
+}
+
+interface Range {
+    start: Position;
+    end: Position;
+}
+
+/** The string under a position in a layout, and the texts of the id it names. */
+interface Lookup {
+    node: JsonString;
+    range: Range;
+    texts: AppTexts;
+    /** Undefined for an id the layout names in `resourceBindings` that neither source has. */
+    info?: TextInfo;
 }
 
 interface OpenDocument {
@@ -34,6 +48,8 @@ export class LayoutLanguageServer {
     private readonly documents: Map<string, OpenDocument> = new Map();
     private readonly store: TextStore;
     private shutdownRequested = false;
+    /** The language completion rows show, from the client's `initializationOptions.previewLanguage`. */
+    private previewLanguage = "nb";
     private readonly log: (line: string) => void;
 
     constructor(log: (line: string) => void = () => undefined) {
@@ -74,9 +90,17 @@ export class LayoutLanguageServer {
         switch (message.method) {
             case "initialize": {
                 const client = params.clientInfo as { name?: string; version?: string } | undefined;
+                const options = params.initializationOptions as { previewLanguage?: unknown } | undefined;
+                if (typeof options?.previewLanguage === "string") {
+                    this.previewLanguage = options.previewLanguage;
+                }
                 this.log(`initialize from ${client?.name ?? "an unnamed client"} ${client?.version ?? ""}`.trim());
                 return {
-                    capabilities: { textDocumentSync: { openClose: true, change: 1 }, hoverProvider: true },
+                    capabilities: {
+                        textDocumentSync: { openClose: true, change: 1 },
+                        hoverProvider: true,
+                        completionProvider: { triggerCharacters: ['"', "."] }
+                    },
                     serverInfo: { name: "Altinn Custom Components language server" }
                 };
             }
@@ -113,6 +137,18 @@ export class LayoutLanguageServer {
                 this.log(`hover in ${fileName(uri)}: ${result ? "answered" : "nothing to show"}`);
                 return result;
             }
+            case "textDocument/completion": {
+                const uri = (params.textDocument as { uri: string }).uri;
+                const result = this.completion(uri, params.position as Position);
+                this.log(`completion in ${fileName(uri)}: ${result ? `${result.items.length} ids` : "not in a text id"}`);
+                return result;
+            }
+            case "altinn/textInfo":
+                return this.textInfo(
+                    (params.textDocument as { uri: string }).uri,
+                    params.position as Position | undefined,
+                    params.id as string | undefined
+                );
             default:
                 if (message.id !== undefined && message.id !== null && !message.method?.startsWith("$/")) {
                     throw new RequestError(ERROR_CODES.methodNotFound, `Not supported: ${message.method}`);
@@ -122,31 +158,93 @@ export class LayoutLanguageServer {
     }
 
     private hover(uri: string, position: Position): unknown {
+        const found = this.lookup(uri, position);
+        if (!found) {
+            return null;
+        }
+        const value = found.info ? hoverMarkdown(found.info, found.texts.packageVersion) : missingMessage(found.node.value);
+        return { contents: { kind: "markdown", value }, range: found.range };
+    }
+
+    /**
+     * Every id the layout can name, at a position inside a text id's string. Each row leads with the id's text and has
+     * the id beside it, and choosing it replaces what is between the quotes with the id.
+     */
+    private completion(uri: string, position: Position): { isIncomplete: false; items: unknown[] } | null {
+        const layout = this.layout(uri);
+        const reference = layout ? findReferenceAt(parseJsonTree(layout.text), offsetAt(layout.text, position)) : undefined;
+        if (!layout || !reference) {
+            return null;
+        }
+        const { node } = reference;
+        const end = node.closed ? node.offset + node.length - 1 : node.offset + node.length;
+        const range = { start: positionAt(layout.text, node.offset + 1), end: positionAt(layout.text, end) };
+        const { texts } = layout;
+        const items = texts.ids.map((id) => {
+            const entry = completionEntry(texts, id, this.previewLanguage);
+            return {
+                label: entry.text,
+                labelDetails: { description: id },
+                kind: 1,
+                filterText: entry.filterText,
+                sortText: id,
+                textEdit: { range, newText: id },
+                ...(entry.detail ? { detail: entry.detail } : {}),
+                ...(entry.info ? { documentation: { kind: "markdown", value: hoverMarkdown(entry.info, texts.packageVersion) } } : {})
+            };
+        });
+        return { isIncomplete: false, items };
+    }
+
+    /**
+     * The hover's texts as plain rows, for an id given by name or by a position on it. With a position, the answer also
+     * has the string's range, and an id that neither source has is answered with a message and no rows.
+     */
+    private textInfo(uri: string, position: Position | undefined, id: string | undefined): unknown {
+        if (id !== undefined) {
+            const texts = this.layout(uri)?.texts;
+            const info = texts?.get(id);
+            return texts && info ? { id, rows: textRows(info, texts.packageVersion) } : null;
+        }
+        const found = position ? this.lookup(uri, position) : undefined;
+        if (!found) {
+            return null;
+        }
+        return found.info
+            ? { id: found.info.id, range: found.range, rows: textRows(found.info, found.texts.packageVersion) }
+            : { id: found.node.value, range: found.range, rows: [], message: missingMessage(found.node.value) };
+    }
+
+    /** A layout file's text and its app's texts, or undefined for any other file. */
+    private layout(uri: string): { text: string; texts: AppTexts } | undefined {
         const path = toPath(uri);
         if (!path || !isLayoutPath(path)) {
-            return null;
+            return undefined;
         }
         const text = this.store.readText(path);
         const texts = text === undefined ? undefined : this.store.forLayout(path)?.texts;
-        if (text === undefined || !texts) {
-            return null;
+        return text !== undefined && texts ? { text, texts } : undefined;
+    }
+
+    /** The string at a position, when it is a known id, or an id in `resourceBindings` that neither source has. */
+    private lookup(uri: string, position: Position): Lookup | undefined {
+        const layout = this.layout(uri);
+        if (!layout) {
+            return undefined;
         }
-        const tree = parseJsonTree(text);
-        const offset = offsetAt(text, position);
+        const tree = parseJsonTree(layout.text);
+        const offset = offsetAt(layout.text, position);
         const node = findStringAt(tree, offset);
         if (!node) {
-            return null;
+            return undefined;
         }
-        const range = { start: positionAt(text, node.offset), end: positionAt(text, node.offset + node.length) };
-        const info = texts.get(node.value);
+        const range = { start: positionAt(layout.text, node.offset), end: positionAt(layout.text, node.offset + node.length) };
+        const info = layout.texts.get(node.value);
         if (info) {
-            return { contents: { kind: "markdown", value: hoverMarkdown(info, texts.packageVersion) }, range };
+            return { node, range, texts: layout.texts, info };
         }
         const reference = findReferenceAt(tree, offset);
-        if (reference?.kind === "resourceBindings" && TEXT_ID_PATTERN.test(node.value)) {
-            return { contents: { kind: "markdown", value: missingMessage(node.value) }, range };
-        }
-        return null;
+        return reference?.kind === "resourceBindings" && TEXT_ID_PATTERN.test(node.value) ? { node, range, texts: layout.texts } : undefined;
     }
 
     private setDocument(uri: string, text: string, version: number): void {

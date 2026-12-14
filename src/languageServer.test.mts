@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 
 import { LayoutLanguageServer, offsetAt, positionAt } from "./languageServer.ts";
 import type { JsonRpcMessage } from "./jsonRpc.ts";
+import { missingMessage } from "./presentation.ts";
 
 const root = mkdtempSync(join(tmpdir(), "language-server-"));
 const app = join(root, "my-app", "App");
@@ -69,13 +70,14 @@ before(() => {
 after(() => rmSync(root, { recursive: true, force: true }));
 
 describe("initialize and shutdown", () => {
-    it("offers hover and whole-document sync, and logs the client", () => {
+    it("offers hover, completion and whole-document sync, and logs the client", () => {
         const logged: string[] = [];
         const server = new LayoutLanguageServer((line) => logged.push(line));
         const answer = request(server, "initialize", { clientInfo: { name: "Visual Studio", version: "18.0" } });
         assert.deepEqual((answer?.result as { capabilities: unknown }).capabilities, {
             textDocumentSync: { openClose: true, change: 1 },
-            hoverProvider: true
+            hoverProvider: true,
+            completionProvider: { triggerCharacters: ['"', "."] }
         });
         assert.deepEqual(logged, ["initialize from Visual Studio 18.0"]);
     });
@@ -145,6 +147,97 @@ describe("hover", () => {
     });
 });
 
+interface CompletionList {
+    isIncomplete: boolean;
+    items: {
+        label: string;
+        labelDetails: { description: string };
+        filterText: string;
+        sortText: string;
+        detail?: string;
+        documentation?: { kind: string; value: string };
+        textEdit: { range: { start: { line: number; character: number }; end: { line: number; character: number } }; newText: string };
+    }[];
+}
+
+describe("completion", () => {
+    it("lists every id inside a text id's string, text first, replacing what is between the quotes", () => {
+        const server = new LayoutLanguageServer();
+        const list = request(server, "textDocument/completion", { textDocument: { uri: layoutUri }, position: at(layoutText, '"resource.title"', 3) })
+            ?.result as CompletionList;
+        assert.equal(list.isIncomplete, false);
+        const title = list.items.find((item) => item.labelDetails.description === "resource.title");
+        assert.equal(title?.label, "Tittel fra appen");
+        assert.equal(title?.filterText, "resource.title Tittel fra appen");
+        assert.equal(title?.sortText, "resource.title");
+        assert.equal(title?.detail, "Bokmål: From the app, replaces the package 17.16.0");
+        assert.match(title?.documentation?.value ?? "", /\| Bokmål \| Tittel fra appen<br>Package: Pakkens tittel \|/);
+        assert.equal(title?.textEdit.newText, "resource.title");
+        const { start, end } = title?.textEdit.range ?? { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
+        assert.equal(layoutText.slice(offsetAt(layoutText, start), offsetAt(layoutText, end)), "resource.title");
+    });
+
+    it("uses the preview language the client asks for", () => {
+        write(join(app, "config", "texts", "resource.en.json"), {
+            language: "en",
+            resources: [{ id: "resource.title", value: "Title from the app" }]
+        });
+        try {
+            const server = new LayoutLanguageServer();
+            request(server, "initialize", { initializationOptions: { previewLanguage: "en" } });
+            const list = request(server, "textDocument/completion", {
+                textDocument: { uri: layoutUri },
+                position: at(layoutText, '"resource.title"')
+            })?.result as CompletionList;
+            assert.equal(list.items.find((item) => item.sortText === "resource.title")?.label, "Title from the app");
+        } finally {
+            rmSync(join(app, "config", "texts", "resource.en.json"));
+        }
+    });
+
+    it("answers null outside text ids and outside layout files", () => {
+        const server = new LayoutLanguageServer();
+        const complete = (uri: string, position: { line: number; character: number }) =>
+            request(server, "textDocument/completion", { textDocument: { uri }, position })?.result;
+        assert.equal(complete(layoutUri, at(layoutText, '"custom-header-text"')), null);
+        const elsewhere = join(app, "ui", "form", "Settings.json");
+        write(elsewhere, layoutText);
+        assert.equal(complete(pathToFileURL(elsewhere).href, at(layoutText, '"resource.title"')), null);
+    });
+});
+
+describe("altinn/textInfo", () => {
+    function textInfo(params: object): unknown {
+        return request(new LayoutLanguageServer(), "altinn/textInfo", { textDocument: { uri: layoutUri }, ...params })?.result;
+    }
+
+    it("gives the hover's texts as plain rows for a position, with the string's range", () => {
+        const answer = textInfo({ position: at(layoutText, '"resource.title"') }) as {
+            id: string;
+            range: { start: never; end: never };
+            rows: unknown[];
+        };
+        assert.equal(answer.id, "resource.title");
+        assert.deepEqual(answer.rows, [
+            { language: "Bokmål", text: "Tittel fra appen", packageText: "Pakkens tittel", source: "From the app, replaces the package 17.16.0" }
+        ]);
+        assert.equal(layoutText.slice(offsetAt(layoutText, answer.range.start), offsetAt(layoutText, answer.range.end)), '"resource.title"');
+    });
+
+    it("gives the rows for an id by name, for completion details", () => {
+        assert.deepEqual((textInfo({ id: "resource.title" }) as { rows: { text: string }[] }).rows[0]?.text, "Tittel fra appen");
+        assert.equal(textInfo({ id: "resource.nowhere" }), null);
+    });
+
+    it("answers an unknown id in resourceBindings with a message and no rows, and anything else with null", () => {
+        const { range, ...rest } = textInfo({ position: at(layoutText, '"resource.unknown"') }) as { range: object };
+        assert.ok(range);
+        assert.deepEqual(rest, { id: "resource.unknown", rows: [], message: missingMessage("resource.unknown") });
+        assert.equal(textInfo({ position: at(layoutText, '"resource.unknown.text"') }), null);
+        assert.equal(textInfo({}), null);
+    });
+});
+
 describe("log", () => {
     it("names opened documents and hovers by file name only, never the folders around them", () => {
         const logged: string[] = [];
@@ -172,7 +265,7 @@ describe("log", () => {
 describe("other messages", () => {
     it("answers an unknown request with an error and ignores notifications and $/ requests", () => {
         const server = new LayoutLanguageServer();
-        assert.equal(request(server, "textDocument/completion", {})?.error?.code, -32601);
+        assert.equal(request(server, "textDocument/definition", {})?.error?.code, -32601);
         assert.equal(server.handle({ jsonrpc: "2.0", method: "initialized", params: {} }), undefined);
         assert.equal(server.handle({ jsonrpc: "2.0", method: "$/cancelRequest", params: { id: 1 } }), undefined);
         assert.deepEqual(request(server, "$/someExtension"), { jsonrpc: "2.0", id: nextId - 1, result: null });

@@ -1,7 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { describeSource, hoverMarkdown, languageName, missingMessage, shortText } from "./presentation.ts";
+import { completionEntry, describeSource, hoverMarkdown, languageName, missingMessage, shortText, textRows } from "./presentation.ts";
+import { buildAppTexts } from "./appTexts.ts";
 
 describe("shortText", () => {
     it("keeps a short text as it is", () => {
@@ -67,6 +68,54 @@ describe("hoverMarkdown", () => {
         const markdown = hoverMarkdown({ id: "a_b.c", values: [{ language: "nn", value: "<b>*x*</b>\nnext", source: "app" }] }, undefined);
         assert.match(markdown, /^\*\*a\\_b\.c\*\*/);
         assert.match(markdown, /\| Nynorsk \| \\<b\\>\\\*x\\\*\\<\/b\\><br>next \| From the app \|/);
+    });
+});
+
+describe("textRows", () => {
+    it("gives the hover's rows as plain text, with the package's text only where the app replaces it", () => {
+        const rows = textRows(
+            {
+                id: "resource.title",
+                values: [
+                    { language: "nb", value: "Ny", source: "app", packageValue: "Gammel" },
+                    { language: "nn", value: "Same", source: "app", packageValue: "Same" },
+                    { language: "en", value: "", source: "package" }
+                ]
+            },
+            "17.15.0"
+        );
+        assert.deepEqual(rows, [
+            { language: "Bokmål", text: "Ny", packageText: "Gammel", source: "From the app, replaces the package 17.15.0" },
+            { language: "Nynorsk", text: "Same", source: "From the app, same as the package 17.15.0" },
+            { language: "English", text: "", source: "From the components package 17.15.0" }
+        ]);
+    });
+});
+
+describe("completionEntry", () => {
+    const resources = (language: string, entries: Record<string, string>) => ({
+        language,
+        path: `resource.${language}.json`,
+        text: JSON.stringify({ language, resources: Object.entries(entries).map(([id, value]) => ({ id, value })) })
+    });
+    const texts = buildAppTexts({
+        appFiles: [resources("nb", { "app.long": `Lang ${"tekst ".repeat(20)}`, "app.empty": "" }), resources("en", { "app.long": "Long" })],
+        packageFiles: [],
+        packageVersion: "17.15.0"
+    });
+
+    it("leads with the preview language's text, shortened, and finds the row by id or text", () => {
+        const entry = completionEntry(texts, "app.long", "en");
+        assert.equal(entry.text, "Long");
+        assert.equal(entry.filterText, "app.long Long");
+        assert.equal(entry.detail, "English: From the app");
+        assert.equal(entry.info?.id, "app.long");
+        assert.ok(completionEntry(texts, "app.long", "nb").text.length <= 60);
+    });
+
+    it("shows an empty text as such, and the id where there is no text", () => {
+        assert.equal(completionEntry(texts, "app.empty", "nb").text, "(empty)");
+        assert.deepEqual(completionEntry(texts, "app.unknown", "nb"), { id: "app.unknown", text: "app.unknown", filterText: "app.unknown" });
     });
 });
 
