@@ -34,7 +34,7 @@ For a teammate with Visual Studio 2026. Please report the answers to each number
 **Install**
 
 1. Download `visualstudio-extension` from the latest run of the "Visual Studio extension" workflow under the repository's Actions tab, and unzip it.
-2. Close Visual Studio, double-click `altinn-studio-custom-components-visualstudio.vsix` and install it. Did it install? Did it ask for administrator rights?
+2. Close Visual Studio, double-click `altinn-studio-custom-components-visualstudio.vsix` and install it. Did it install? Did it ask for administrator rights? If the installer says "This extension is not installable on any currently installed products", Visual Studio is older than 18.11: update it (Help, Check for Updates, or the Visual Studio Installer) and try again.
 
 **In a layout**
 
