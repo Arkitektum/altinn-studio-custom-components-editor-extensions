@@ -1,0 +1,69 @@
+name: Attach VSIX to release
+
+on:
+    release:
+        types: [created]
+
+# contents: write to upload the .vsix to the release. Nothing is published to a registry.
+permissions:
+    contents: write
+
+jobs:
+    attach-vsix:
+        runs-on: ubuntu-latest
+        # Waits for a reviewer to approve before anything runs, so creating a release is not on its own enough to ship a build.
+        environment: release
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            - name: Setup Node.js
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: "24"
+
+            # A release whose tag does not name the version in package.json would attach that version under the wrong
+            # release, so it stops here first.
+            - name: Check that the release tag matches package.json
+              env:
+                  TAG: ${{ github.event.release.tag_name }}
+              run: |
+                  version="v$(node -p "require('./package.json').version")"
+                  if [ "$TAG" != "$version" ]; then
+                    echo "::error::The release is tagged $TAG, but package.json says $version."
+                    exit 1
+                  fi
+
+            - name: Enable Corepack and activate Yarn 4
+              run: |
+                  corepack enable
+                  yarn --version
+
+            # A registry timeout can crash Yarn outright instead of failing one fetch, so retry the whole install rather than trusting Yarn's own retries to recover.
+            - name: Install dependencies
+              run: |
+                  for attempt in 1 2 3; do
+                      yarn install --immutable && exit 0
+                      echo "::warning::yarn install failed (attempt $attempt/3), retrying in 15s"
+                      sleep 15
+                  done
+                  exit 1
+
+            - name: Typecheck
+              run: yarn typecheck
+
+            - name: Run tests
+              run: yarn test
+
+            - name: Package extension
+              run: yarn package
+
+            # The tag is passed through env and quoted, never interpolated into the script.
+            - name: Attach the .vsix to the release
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  TAG: ${{ github.event.release.tag_name }}
+              run: |
+                  file="$(node -p "const p = require('./package.json'); p.name + '-' + p.version + '.vsix'")"
+                  gh release upload "$TAG" "$file" --repo "$GITHUB_REPOSITORY"
