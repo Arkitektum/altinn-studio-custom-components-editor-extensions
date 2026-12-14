@@ -36,9 +36,12 @@
 
   <ItemGroup>
     <None Include="source.extension.vsixmanifest" SubType="Designer" />
-    <!-- The language server, built from the TypeScript sources, ships inside the extension under server/. -->
+    <!--
+      The language server, built from the TypeScript sources, ships inside the extension under server/. The VSIX keeps a
+      linked file's own name and takes only the folder from its Link.
+    -->
     <Content Include="..\out\*.js" Exclude="..\out\extension.js" Link="server\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" IncludeInVSIX="true" />
-    <Content Include="..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" IncludeInVSIX="true" />
+    <Content Include="..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" IncludeInVSIX="true" />
   </ItemGroup>
 
   <Target Name="CheckLanguageServerBuilt" BeforeTargets="BeforeBuild">

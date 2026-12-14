@@ -14,17 +14,22 @@ using Newtonsoft.Json.Linq;
 [ContentType("JSON")]
 internal sealed class LayoutQuickInfoSourceProvider : IAsyncQuickInfoSourceProvider
 {
+    [Import]
+    internal LayoutServer Server { get; set; } = null!;
+
     public IAsyncQuickInfoSource TryCreateQuickInfoSource(ITextBuffer textBuffer) =>
-        textBuffer.Properties.GetOrCreateSingletonProperty(() => new LayoutQuickInfoSource(textBuffer));
+        textBuffer.Properties.GetOrCreateSingletonProperty(() => new LayoutQuickInfoSource(textBuffer, this.Server));
 }
 
 internal sealed class LayoutQuickInfoSource : IAsyncQuickInfoSource
 {
     private readonly ITextBuffer buffer;
+    private readonly LayoutServer server;
 
-    public LayoutQuickInfoSource(ITextBuffer buffer)
+    public LayoutQuickInfoSource(ITextBuffer buffer, LayoutServer server)
     {
         this.buffer = buffer;
+        this.server = server;
     }
 
     public async Task<QuickInfoItem?> GetQuickInfoItemAsync(IAsyncQuickInfoSession session, CancellationToken cancellationToken)
@@ -38,7 +43,7 @@ internal sealed class LayoutQuickInfoSource : IAsyncQuickInfoSource
 
         ITextSnapshot snapshot = trigger.Value.Snapshot;
         (int line, int character) = LayoutFiles.PositionOf(trigger.Value);
-        JToken? info = await LayoutServer.Instance.RequestAsync(
+        JToken? info = await this.server.RequestAsync(
             snapshot,
             path!,
             "altinn/textInfo",

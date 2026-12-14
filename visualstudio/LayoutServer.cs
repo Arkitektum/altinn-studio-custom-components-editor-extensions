@@ -3,12 +3,14 @@ namespace AltinnCustomComponents.VisualStudio;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.ComponentModel.Composition;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.Text;
+using Microsoft.VisualStudio.Threading;
 using Newtonsoft.Json.Linq;
 using StreamJsonRpc;
 
@@ -16,18 +18,28 @@ using StreamJsonRpc;
 /// The language server (`node server/server.js --stdio`), started on first use and shared by every layout in Visual
 /// Studio. Visual Studio does not start language servers for its own JSON document type, so the extension starts it and
 /// talks to it itself: it sends a layout's text before each request, and asks for hover texts and completion rows.
+/// One instance, shared through MEF.
 /// </summary>
+[Export(typeof(LayoutServer))]
 internal sealed class LayoutServer
 {
     /// <summary>How many times the server is started again after it stops, before the extension gives up for the session.</summary>
     private const int MaxStarts = 3;
 
-    private readonly SemaphoreSlim gate = new(1, 1);
+    /// <summary>
+    /// Lets one request at a time start the server and send its layout's text. Visual Studio's own semaphore, which
+    /// cannot hang Visual Studio when the UI thread waits for it.
+    /// </summary>
+    private readonly ReentrantSemaphore gate;
     private readonly Dictionary<string, int> sentVersions = new(StringComparer.OrdinalIgnoreCase);
     private JsonRpc? rpc;
     private int starts;
 
-    public static LayoutServer Instance { get; } = new();
+    [ImportingConstructor]
+    public LayoutServer(JoinableTaskContext joinableTaskContext)
+    {
+        this.gate = ReentrantSemaphore.Create(1, joinableTaskContext, ReentrantSemaphore.ReentrancyMode.NotRecognized);
+    }
 
     /// <summary>
     /// Sends a request about a layout, with its text as it is in the editor, and returns the answer, or null when the
@@ -36,21 +48,28 @@ internal sealed class LayoutServer
     public async Task<JToken?> RequestAsync(ITextSnapshot snapshot, string path, string method, JObject parameters, CancellationToken cancellationToken)
     {
         string uri = new Uri(path).AbsoluteUri;
-        JsonRpc? connection;
-        await this.gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        JsonRpc? connection = null;
         try
         {
-            connection = await this.ConnectAsync().ConfigureAwait(false);
-            if (connection is null)
-            {
-                return null;
-            }
-
-            await this.SendTextAsync(connection, uri, snapshot).ConfigureAwait(false);
+            await this.gate.ExecuteAsync(
+                async () =>
+                {
+                    connection = await this.ConnectAsync().ConfigureAwait(false);
+                    if (connection is not null)
+                    {
+                        await this.SendTextAsync(connection, uri, snapshot).ConfigureAwait(false);
+                    }
+                },
+                cancellationToken).ConfigureAwait(false);
         }
-        finally
+        catch (OperationCanceledException)
         {
-            this.gate.Release();
+            return null;
+        }
+
+        if (connection is null)
+        {
+            return null;
         }
 
         parameters["textDocument"] = new JObject { ["uri"] = uri };

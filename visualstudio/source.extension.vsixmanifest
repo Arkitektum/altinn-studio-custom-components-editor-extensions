@@ -5,7 +5,7 @@
     <Identity Id="AltinnCustomComponents.VisualStudio.4fd48862-deae-4d47-a276-04466dc35233" Version="0.2.0" Language="en-US" Publisher="Arkitektum" />
     <DisplayName>Altinn Custom Components</DisplayName>
     <Description xml:space="preserve">Text resources in Altinn app layouts: completion of text ids and a hover with what each id says, from the app's texts and the components package. Needs Node.js on PATH. Proof of concept.</Description>
-    <License>LICENSE.txt</License>
+    <License>LICENSE</License>
   </Metadata>
   <Installation>
     <!-- 17.14 is the version the editor packages are compiled against. Microsoft.VisualStudio.Community covers every edition. -->

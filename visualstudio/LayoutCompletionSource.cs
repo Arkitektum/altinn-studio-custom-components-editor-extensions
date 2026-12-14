@@ -22,14 +22,24 @@ using Newtonsoft.Json.Linq;
 [ContentType("JSON")]
 internal sealed class LayoutCompletionSourceProvider : IAsyncCompletionSourceProvider
 {
+    [Import]
+    internal LayoutServer Server { get; set; } = null!;
+
     public IAsyncCompletionSource GetOrCreate(ITextView textView) =>
-        textView.Properties.GetOrCreateSingletonProperty(() => new LayoutCompletionSource());
+        textView.Properties.GetOrCreateSingletonProperty(() => new LayoutCompletionSource(this.Server));
 }
 
 internal sealed class LayoutCompletionSource : IAsyncCompletionSource
 {
     private const string IdProperty = "AltinnCustomComponents.Id";
     private const string PathProperty = "AltinnCustomComponents.Path";
+
+    private readonly LayoutServer server;
+
+    public LayoutCompletionSource(LayoutServer server)
+    {
+        this.server = server;
+    }
 
     /// <summary>
     /// Takes part only inside a string in a layout file, and offers to replace what is between its quotes. Whether the
@@ -83,7 +93,7 @@ internal sealed class LayoutCompletionSource : IAsyncCompletionSource
         }
 
         (int line, int character) = LayoutFiles.PositionOf(triggerLocation);
-        JToken? list = await LayoutServer.Instance.RequestAsync(
+        JToken? list = await this.server.RequestAsync(
             triggerLocation.Snapshot,
             path,
             "textDocument/completion",
@@ -121,7 +131,7 @@ internal sealed class LayoutCompletionSource : IAsyncCompletionSource
             return null;
         }
 
-        JToken? info = await LayoutServer.Instance.RequestAsync(
+        JToken? info = await this.server.RequestAsync(
             session.TextView.TextSnapshot,
             path,
             "altinn/textInfo",
