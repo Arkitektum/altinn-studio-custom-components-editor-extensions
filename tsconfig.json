@@ -1,0 +1,24 @@
+{
+    "compilerOptions": {
+        "target": "es2023",
+        // A package without "type": "module" is CommonJS, which is what VS Code loads an extension as. The sources are
+        // still written with import syntax, and tsc turns it into require calls.
+        "module": "nodenext",
+        "moduleResolution": "nodenext",
+        "lib": ["es2023"],
+        "types": ["node", "vscode"],
+        "strict": true,
+        "noUncheckedIndexedAccess": true,
+        "skipLibCheck": true,
+        "isolatedModules": true,
+        // Node runs the tests on the .ts sources directly by stripping their types, which only works for syntax that can
+        // be erased. verbatimModuleSyntax would say the same, but forbids import syntax in a CommonJS package.
+        "erasableSyntaxOnly": true,
+        // Relative imports name the .ts file they mean, so `node --test` can run the sources directly. The build
+        // rewrites them to .js.
+        "allowImportingTsExtensions": true,
+        "rewriteRelativeImportExtensions": true,
+        "noEmit": true
+    },
+    "include": ["src", "scripts"]
+}
