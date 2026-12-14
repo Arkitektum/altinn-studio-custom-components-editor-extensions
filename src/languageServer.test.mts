@@ -224,8 +224,19 @@ describe("altinn/textInfo", () => {
         assert.equal(layoutText.slice(offsetAt(layoutText, answer.range.start), offsetAt(layoutText, answer.range.end)), '"resource.title"');
     });
 
-    it("gives the rows for an id by name, for completion details", () => {
+    it("gives the rows for an id by name, for completion details, one per language", () => {
         assert.deepEqual((textInfo({ id: "resource.title" }) as { rows: { text: string }[] }).rows[0]?.text, "Tittel fra appen");
+        const english = join(app, "config", "texts", "resource.en.json");
+        write(english, { language: "en", resources: [{ id: "resource.title", value: "Title" }] });
+        try {
+            const rows = (textInfo({ id: "resource.title" }) as { rows: { language: string; text: string }[] }).rows;
+            assert.deepEqual(
+                rows.map((row) => `${row.language}: ${row.text}`),
+                ["Bokmål: Tittel fra appen", "English: Title"]
+            );
+        } finally {
+            rmSync(english);
+        }
         assert.equal(textInfo({ id: "resource.nowhere" }), null);
     });
 
