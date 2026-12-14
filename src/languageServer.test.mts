@@ -145,6 +145,30 @@ describe("hover", () => {
     });
 });
 
+describe("log", () => {
+    it("names opened documents and hovers by file name only, never the folders around them", () => {
+        const logged: string[] = [];
+        const server = new LayoutLanguageServer((line) => logged.push(line));
+        server.handle({ jsonrpc: "2.0", method: "textDocument/didOpen", params: { textDocument: { uri: layoutUri, text: layoutText, version: 1 } } });
+        server.handle({
+            jsonrpc: "2.0",
+            method: "textDocument/didOpen",
+            params: { textDocument: { uri: pathToFileURL(appTexts).href, text: "{}", version: 1 } }
+        });
+        hover(server, layoutUri, at(layoutText, '"resource.title"'));
+        hover(server, layoutUri, { line: 0, character: 0 });
+        hover(server, "untitled:Untitled-1", { line: 0, character: 0 });
+        assert.deepEqual(logged, [
+            "opened Page.json, a layout file",
+            "opened resource.nb.json",
+            "hover in Page.json: answered",
+            "hover in Page.json: nothing to show",
+            "hover in an untitled: document: nothing to show"
+        ]);
+        assert.ok(logged.every((line) => !line.includes("my-app")));
+    });
+});
+
 describe("other messages", () => {
     it("answers an unknown request with an error and ignores notifications and $/ requests", () => {
         const server = new LayoutLanguageServer();

@@ -6,12 +6,13 @@ It is built with Microsoft's VisualStudio.Extensibility SDK (18.11), whose langu
 
 ## Contents
 
-| Path                                         | What it holds                                                                                                      |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `AltinnCustomComponents.VisualStudio.csproj` | The project: SDK packages, the language server files it ships under `server/`, and the licences beside them        |
-| `AltinnCustomComponentsExtension.cs`         | The extension's name, publisher and version                                                                        |
-| `LayoutLanguageServerProvider.cs`            | Starts `node server/server.js --stdio` for JSON documents, and gives up for the session if the server cannot start |
-| `.vsextension/string-resources.json`         | The display name of the language server                                                                            |
+| Path                                         | What it holds                                                                                                                                                               |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AltinnCustomComponents.VisualStudio.csproj` | The project: SDK packages, the language server files it ships under `server/`, and the licences beside them                                                                 |
+| `AltinnCustomComponentsExtension.cs`         | The extension's name, publisher and version                                                                                                                                 |
+| `LayoutLanguageServerProvider.cs`            | Starts `node server/server.js --stdio` for JSON documents, and gives up for the session if the server cannot start                                                          |
+| `DiagnosticLog.cs`                           | Writes each step to the "Altinn Custom Components" pane in the Output window, by file name only: layouts opened, JSON documents opened, the server starting and its own log |
+| `.vsextension/string-resources.json`         | The display name of the language server                                                                                                                                     |
 
 A language server can only be tied to a document type in Visual Studio, not to a path (the build rejects a path pattern on its own), so the server gets every JSON file and answers nothing outside `App/ui/**/layouts`.
 
@@ -52,4 +53,4 @@ For a teammate with Visual Studio 2026. Please report the answers to each number
 
 9. Run `node --version` in a terminal. Which version, if any?
 10. Which Visual Studio version is it (Help, About Microsoft Visual Studio)?
-11. Is there anything about "Altinn Custom Components" in the Output window (View, Output, and the "Show output from" list)?
+11. Open View, Output, and choose "Altinn Custom Components" in the "Show output from" list. Copy everything it shows, after opening a layout and hovering an id. If that choice is missing from the list, say so: it means the extension never loaded.

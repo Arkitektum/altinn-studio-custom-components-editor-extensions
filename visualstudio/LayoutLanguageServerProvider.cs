@@ -27,8 +27,9 @@ internal class LayoutLanguageServerProvider : LanguageServerProvider
         [DocumentFilter.FromDocumentType("JSON")]);
 
     /// <inheritdoc/>
-    public override Task<IDuplexPipe?> CreateServerConnectionAsync(CancellationToken cancellationToken)
+    public override async Task<IDuplexPipe?> CreateServerConnectionAsync(CancellationToken cancellationToken)
     {
+        await DiagnosticLog.WriteAsync(this.Extensibility, "Visual Studio asked for the language server");
         string folder = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)!;
         ProcessStartInfo info = new()
         {
@@ -36,39 +37,55 @@ internal class LayoutLanguageServerProvider : LanguageServerProvider
             FileName = "node",
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
+            RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
         };
         info.ArgumentList.Add(Path.Combine(folder, "server", "server.js"));
         info.ArgumentList.Add("--stdio");
 
+        Process process = new() { StartInfo = info, EnableRaisingEvents = true };
+        // The server logs to standard error (started, initialize, failures), which goes to the Output pane line by line.
+        process.ErrorDataReceived += (_, line) =>
+        {
+            if (line.Data is not null)
+            {
+                _ = DiagnosticLog.WriteAsync(this.Extensibility, line.Data);
+            }
+        };
+        process.Exited += (_, _) => _ = DiagnosticLog.WriteAsync(this.Extensibility, $"The language server stopped, exit code {process.ExitCode}");
+
         try
         {
-            Process? process = Process.Start(info);
-            if (process is not null)
-            {
-                return Task.FromResult<IDuplexPipe?>(new DuplexPipe(
-                    PipeReader.Create(process.StandardOutput.BaseStream),
-                    PipeWriter.Create(process.StandardInput.BaseStream)));
-            }
+            process.Start();
         }
-        catch (Win32Exception)
+        catch (Win32Exception error)
         {
             // Node.js is not installed or not on PATH. Returning null tells Visual Studio the server did not start.
+            await DiagnosticLog.WriteAsync(this.Extensibility, $"Could not start node, is Node.js installed and on PATH? {error.Message}");
+            process.Dispose();
+            return null;
         }
 
-        return Task.FromResult<IDuplexPipe?>(null);
+        process.BeginErrorReadLine();
+        await DiagnosticLog.WriteAsync(this.Extensibility, $"Started node with server{Path.DirectorySeparatorChar}server.js, exists: {File.Exists(Path.Combine(folder, "server", "server.js"))}");
+        return new DuplexPipe(
+            PipeReader.Create(process.StandardOutput.BaseStream),
+            PipeWriter.Create(process.StandardInput.BaseStream));
     }
 
     /// <inheritdoc/>
-    public override Task OnServerInitializationResultAsync(ServerInitializationResult serverInitializationResult, LanguageServerInitializationFailureInfo? initializationFailureInfo, CancellationToken cancellationToken)
+    public override async Task OnServerInitializationResultAsync(ServerInitializationResult serverInitializationResult, LanguageServerInitializationFailureInfo? initializationFailureInfo, CancellationToken cancellationToken)
     {
+        await DiagnosticLog.WriteAsync(
+            this.Extensibility,
+            $"Language server initialization: {serverInitializationResult} {initializationFailureInfo?.StatusMessage} {initializationFailureInfo?.Exception?.Message}".TrimEnd());
         if (serverInitializationResult == ServerInitializationResult.Failed)
         {
             // Stops Visual Studio from starting a server that cannot start, for the rest of the session.
             this.Enabled = false;
         }
 
-        return base.OnServerInitializationResultAsync(serverInitializationResult, initializationFailureInfo, cancellationToken);
+        await base.OnServerInitializationResultAsync(serverInitializationResult, initializationFailureInfo, cancellationToken);
     }
 }

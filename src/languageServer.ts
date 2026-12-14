@@ -1,3 +1,4 @@
+import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { TEXT_ID_PATTERN, findReferenceAt, findStringAt } from "./textReferences.ts";
@@ -85,6 +86,8 @@ export class LayoutLanguageServer {
             case "textDocument/didOpen": {
                 const document = params.textDocument as { uri: string; text: string; version: number };
                 this.setDocument(document.uri, document.text, document.version);
+                const path = toPath(document.uri);
+                this.log(`opened ${fileName(document.uri)}${path && isLayoutPath(path) ? ", a layout file" : ""}`);
                 return undefined;
             }
             case "textDocument/didChange": {
@@ -104,8 +107,12 @@ export class LayoutLanguageServer {
                 }
                 return undefined;
             }
-            case "textDocument/hover":
-                return this.hover((params.textDocument as { uri: string }).uri, params.position as Position);
+            case "textDocument/hover": {
+                const uri = (params.textDocument as { uri: string }).uri;
+                const result = this.hover(uri, params.position as Position);
+                this.log(`hover in ${fileName(uri)}: ${result ? "answered" : "nothing to show"}`);
+                return result;
+            }
             default:
                 if (message.id !== undefined && message.id !== null && !message.method?.startsWith("$/")) {
                     throw new RequestError(ERROR_CODES.methodNotFound, `Not supported: ${message.method}`);
@@ -156,6 +163,12 @@ class RequestError extends Error {
         super(message);
         this.code = code;
     }
+}
+
+/** Only the file name of a URI for the log, since a whole path can hold the user's name. */
+function fileName(uri: string): string {
+    const path = toPath(uri);
+    return path ? basename(path) : `an ${uri.split(":")[0]}: document`;
 }
 
 /** The file path of a `file:` URI, or undefined for any other scheme. */

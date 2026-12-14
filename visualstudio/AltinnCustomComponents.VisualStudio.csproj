@@ -12,7 +12,7 @@
     <LangVersion>14</LangVersion>
     <NeutralLanguage>en-US</NeutralLanguage>
     <RootNamespace>AltinnCustomComponents.VisualStudio</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <!-- The language server API is still marked experimental by Microsoft. -->
     <NoWarn>$(NoWarn);VSEXTPREVIEW_LSP</NoWarn>
     <VisualStudioExtensibilityVersion>18.11.1034</VisualStudioExtensibilityVersion>
