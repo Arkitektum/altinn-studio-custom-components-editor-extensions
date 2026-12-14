@@ -94,10 +94,7 @@ describe("hover", () => {
     it("shows a known id's texts in a layout file, read from disk when the editor has not sent it", () => {
         const result = hover(new LayoutLanguageServer(), layoutUri, at(layoutText, '"resource.title"'));
         assert.equal(result?.contents.kind, "markdown");
-        assert.match(
-            result?.contents.value ?? "",
-            /\| Bokmål \| Tittel fra appen<br>Package: Pakkens tittel \| From the app, replaces the package 17\.16\.0 \|/
-        );
+        assert.match(result?.contents.value ?? "", /\| Bokmål \| Tittel fra appen<br>Package: Pakkens tittel \| App, replaces v17\.16\.0 \|/);
     });
 
     it("gives the range of the whole string, quotes included", () => {
@@ -219,7 +216,7 @@ describe("altinn/textInfo", () => {
         };
         assert.equal(answer.id, "resource.title");
         assert.deepEqual(answer.rows, [
-            { language: "Bokmål", text: "Tittel fra appen", packageText: "Pakkens tittel", source: "From the app, replaces the package 17.16.0" }
+            { language: "Bokmål", text: "Tittel fra appen", packageText: "Pakkens tittel", source: "App, replaces v17.16.0" }
         ]);
         assert.equal(layoutText.slice(offsetAt(layoutText, answer.range.start), offsetAt(layoutText, answer.range.end)), '"resource.title"');
     });

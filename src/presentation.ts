@@ -24,6 +24,22 @@ export function describeSource(value: TextValue, packageVersion: string | undefi
     return value.packageValue === value.value ? `From the app, same as the ${packageName}` : `From the app, replaces the ${packageName}`;
 }
 
+/**
+ * Where a value comes from, short enough for the Source column of the hover's table: the package's version, `App`, or
+ * how the app's text compares with the package's. The detail line of a completion row, which has no column header to
+ * explain a bare version, says it in full with `describeSource`.
+ */
+export function shortSource(value: TextValue, packageVersion: string | undefined): string {
+    const packageName = packageVersion ? `v${packageVersion}` : "package";
+    if (value.source === "package") {
+        return packageVersion ? packageName : "Package";
+    }
+    if (value.packageValue === undefined) {
+        return "App";
+    }
+    return value.packageValue === value.value ? `App, same as ${packageName}` : `App, replaces ${packageName}`;
+}
+
 /** The hover for a known id: every language's value with where it comes from, as Markdown. */
 export function hoverMarkdown(info: TextInfo, packageVersion: string | undefined): string {
     const rows = info.values.map((value) => {
@@ -31,7 +47,7 @@ export function hoverMarkdown(info: TextInfo, packageVersion: string | undefined
             value.source === "app" && value.packageValue !== undefined && value.packageValue !== value.value
                 ? `<br>Package: ${tableCell(value.packageValue)}`
                 : "";
-        return `| ${languageName(value.language)} | ${tableCell(value.value)}${replaced} | ${describeSource(value, packageVersion)} |`;
+        return `| ${languageName(value.language)} | ${tableCell(value.value)}${replaced} | ${shortSource(value, packageVersion)} |`;
     });
     return [`**${escapeMarkdown(info.id)}**`, "", "| Language | Text | Source |", "| --- | --- | --- |", ...rows].join("\n");
 }
@@ -53,7 +69,7 @@ export function textRows(info: TextInfo, packageVersion: string | undefined): Te
         ...(value.source === "app" && value.packageValue !== undefined && value.packageValue !== value.value
             ? { packageText: value.packageValue }
             : {}),
-        source: describeSource(value, packageVersion)
+        source: shortSource(value, packageVersion)
     }));
 }
 

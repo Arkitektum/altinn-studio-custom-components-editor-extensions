@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { completionEntry, describeSource, hoverMarkdown, languageName, missingMessage, shortText, textRows } from "./presentation.ts";
+import { completionEntry, describeSource, hoverMarkdown, languageName, missingMessage, shortSource, shortText, textRows } from "./presentation.ts";
 import { buildAppTexts } from "./appTexts.ts";
 
 describe("shortText", () => {
@@ -39,6 +39,27 @@ describe("describeSource", () => {
     });
 });
 
+describe("shortSource", () => {
+    it("names the package by its version, and an app text by how it compares with the package's", () => {
+        const app = (packageValue?: string) => ({
+            language: "nb",
+            value: "x",
+            source: "app" as const,
+            ...(packageValue === undefined ? {} : { packageValue })
+        });
+        assert.equal(shortSource({ language: "nb", value: "x", source: "package" }, "17.15.0"), "v17.15.0");
+        assert.equal(shortSource(app(), "17.15.0"), "App");
+        assert.equal(shortSource(app("x"), "17.15.0"), "App, same as v17.15.0");
+        assert.equal(shortSource(app("y"), "17.15.0"), "App, replaces v17.15.0");
+    });
+
+    it("says package where the version is not known", () => {
+        assert.equal(shortSource({ language: "nb", value: "x", source: "package" }, undefined), "Package");
+        assert.equal(shortSource({ language: "nb", value: "x", source: "app", packageValue: "x" }, undefined), "App, same as package");
+        assert.equal(shortSource({ language: "nb", value: "x", source: "app", packageValue: "y" }, undefined), "App, replaces package");
+    });
+});
+
 describe("hoverMarkdown", () => {
     it("lists each language's text and source in a table", () => {
         const markdown = hoverMarkdown(
@@ -58,8 +79,8 @@ describe("hoverMarkdown", () => {
                 "",
                 "| Language | Text | Source |",
                 "| --- | --- | --- |",
-                "| Bokmål | Tittel \\| med strek<br>Package: Gammel | From the app, replaces the package 17.15.0 |",
-                "| English | _(empty)_ | From the components package 17.15.0 |"
+                "| Bokmål | Tittel \\| med strek<br>Package: Gammel | App, replaces v17.15.0 |",
+                "| English | _(empty)_ | v17.15.0 |"
             ].join("\n")
         );
     });
@@ -67,7 +88,7 @@ describe("hoverMarkdown", () => {
     it("escapes Markdown and HTML in texts and keeps line breaks", () => {
         const markdown = hoverMarkdown({ id: "a_b.c", values: [{ language: "nn", value: "<b>*x*</b>\nnext", source: "app" }] }, undefined);
         assert.match(markdown, /^\*\*a\\_b\.c\*\*/);
-        assert.match(markdown, /\| Nynorsk \| \\<b\\>\\\*x\\\*\\<\/b\\><br>next \| From the app \|/);
+        assert.match(markdown, /\| Nynorsk \| \\<b\\>\\\*x\\\*\\<\/b\\><br>next \| App \|/);
     });
 });
 
@@ -85,9 +106,9 @@ describe("textRows", () => {
             "17.15.0"
         );
         assert.deepEqual(rows, [
-            { language: "Bokmål", text: "Ny", packageText: "Gammel", source: "From the app, replaces the package 17.15.0" },
-            { language: "Nynorsk", text: "Same", source: "From the app, same as the package 17.15.0" },
-            { language: "English", text: "", source: "From the components package 17.15.0" }
+            { language: "Bokmål", text: "Ny", packageText: "Gammel", source: "App, replaces v17.15.0" },
+            { language: "Nynorsk", text: "Same", source: "App, same as v17.15.0" },
+            { language: "English", text: "", source: "v17.15.0" }
         ]);
     });
 });

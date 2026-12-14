@@ -79,7 +79,7 @@ describe("server.ts", () => {
             textDocument: { uri },
             position: { line: 0, character: layout.indexOf("resource.title") + 2 }
         });
-        assert.match((hovered.result as { contents: { value: string } }).contents.value, /\| Bokmål \| Tittel \| From the app \|/);
+        assert.match((hovered.result as { contents: { value: string } }).contents.value, /\| Bokmål \| Tittel \| App \|/);
 
         assert.equal((await server.request("shutdown")).result, null);
         server.notify("exit");

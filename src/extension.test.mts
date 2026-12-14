@@ -131,7 +131,7 @@ describe("completion", () => {
     it("names the language and source in the details, with every language in the documentation", () => {
         const packageOnly = complete()[3];
         assert.equal(packageOnly?.detail, "Bokmål: From the components package 17.15.0");
-        assert.match(packageOnly?.documentation?.value ?? "", /\| Bokmål \| Bare i pakken \| From the components package 17\.15\.0 \|/);
+        assert.match(packageOnly?.documentation?.value ?? "", /\| Bokmål \| Bare i pakken \| v17\.15\.0 \|/);
     });
 
     it("shortens long texts on the row and marks empty ones", () => {
@@ -169,7 +169,7 @@ describe("hover", () => {
     it("shows every language with its source for a known id", () => {
         const hover = fake.hover[0]?.provider.provideHover(layout, at(layout, '"resource.package.empty"', 5));
         const contents = hover?.contents as { value: string; supportHtml: boolean };
-        assert.match(contents.value, /\| Bokmål \| Ikke oppgitt \| From the app, same as the package 17\.15\.0 \|/);
+        assert.match(contents.value, /\| Bokmål \| Ikke oppgitt \| App, same as v17\.15\.0 \|/);
         assert.equal(contents.supportHtml, true);
     });
 
