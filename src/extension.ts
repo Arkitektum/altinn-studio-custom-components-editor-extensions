@@ -1,10 +1,10 @@
 import * as vscode from "vscode";
 
-import type { AppTexts, TextSource } from "./appTexts.ts";
 import type { JsonNode, JsonString } from "./jsonTree.ts";
 import { TEXT_ID_PATTERN, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
-import { describeSource, hoverMarkdown, missingMessage, shortText } from "./presentation.ts";
+import { describeSource, hoverMarkdown, languageName, missingMessage, shortText } from "./presentation.ts";
 import { findIdOffset, previewValue } from "./appTexts.ts";
+import type { AppTexts } from "./appTexts.ts";
 import { TextStore } from "./textStore.ts";
 import { parseJsonTree } from "./jsonTree.ts";
 
@@ -16,6 +16,8 @@ const TEXT_FILE_GLOBS = ["**/App/config/texts/resource.*.json", "**/App/wwwroot/
 
 const CONFIGURATION = "altinnCustomComponents";
 const DIAGNOSTIC_DELAY_MS = 300;
+/** How much of each text a completion row shows. The selected item's details show all of it. */
+const COMPLETION_TEXT_LENGTH = 60;
 
 export function activate(context: vscode.ExtensionContext): void {
     const store = new TextStore({
@@ -102,12 +104,16 @@ export function activate(context: vscode.ExtensionContext): void {
                     return texts.ids.map((id) => {
                         const info = texts.get(id);
                         const value = info ? previewValue(info, language) : undefined;
-                        const item = new vscode.CompletionItem(
-                            { label: id, description: value ? sourceLabel(value.source) : undefined },
-                            vscode.CompletionItemKind.Text
-                        );
+                        // The text leads the row and the id sits beside it, since ids are long and alike. Choosing a row still
+                        // inserts the id, rows keep the ids' order so related ids stay together, and typing either the id or
+                        // words from the text finds the row.
+                        const text = value ? shortText(value.value, COMPLETION_TEXT_LENGTH) || "(empty)" : id;
+                        const item = new vscode.CompletionItem({ label: text, description: id }, vscode.CompletionItemKind.Text);
+                        item.insertText = id;
+                        item.filterText = value ? `${id} ${value.value}` : id;
+                        item.sortText = id;
                         item.range = range;
-                        item.detail = value ? shortText(value.value, 80) : undefined;
+                        item.detail = value ? `${languageName(value.language)}: ${describeSource(value, texts.packageVersion)}` : undefined;
                         item.documentation = info ? markdown(hoverMarkdown(info, texts.packageVersion)) : undefined;
                         return item;
                     });
@@ -255,10 +261,6 @@ function positionIn(text: string, offset: number): vscode.Position {
     const before = text.slice(0, offset);
     const line = before.split("\n").length - 1;
     return new vscode.Position(line, offset - (before.lastIndexOf("\n") + 1));
-}
-
-function sourceLabel(source: TextSource): string {
-    return source === "app" ? "app" : "package";
 }
 
 function markdown(text: string): vscode.MarkdownString {

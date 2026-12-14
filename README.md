@@ -6,7 +6,7 @@ A VS Code extension for editing the layouts of an Altinn app in a local clone. I
 
 In layout files (`App/ui/<layout set>/layouts/*.json` and `App/ui/layouts/*.json`) it offers:
 
-- **Completion** of text ids inside `resourceBindings`, `textResourceBindings` and `["text", id]` expressions, each with its text and whether it comes from the app or the package.
+- **Completion** of text ids inside `resourceBindings`, `textResourceBindings` and `["text", id]` expressions. Each row leads with the id's text and has the id beside it, and choosing a row inserts the id. Typing either the id or words from its text finds it. The selected row shows where the text comes from, and Ctrl+Space opens its full text in every language. The list can be widened by dragging its edge, and VS Code remembers the width.
 - **Hover** on an id, with its text in each of the app's languages and where each comes from. A text the app also has in the package is marked as repeating or replacing the package's, with the package's text beside it when they differ.
 - **Inline preview** of the text after each id, in the language you choose.
 - **Go to definition** from an id to its entry in the app's resource file, or in the package's.

@@ -56,7 +56,7 @@ function at(document: FakeDocument, quoted: string, into = 1): Position {
 
 let layout: FakeDocument;
 
-before(() => {
+function writeAppTexts(): void {
     write(appTexts, {
         language: "nb",
         resources: [
@@ -65,6 +65,10 @@ before(() => {
             { id: "resource.package.empty", value: "Ikke oppgitt" }
         ]
     });
+}
+
+before(() => {
+    writeAppTexts();
     write(packageTexts, {
         language: "nb",
         resources: [
@@ -96,19 +100,64 @@ describe("activate", () => {
 });
 
 describe("completion", () => {
-    it("offers every id inside a binding, with its text and source, replacing the whole string", () => {
-        const items = fake.completion[0]?.provider.provideCompletionItems(layout, at(layout, '"resource.local.title"', 4)) ?? [];
-        const labels = items.map((item) => (typeof item.label === "string" ? item.label : item.label.label));
-        assert.deepEqual(labels, ["resource.app.header", "resource.local.title", "resource.package.empty", "resource.package.only"]);
+    const complete = () => fake.completion[0]?.provider.provideCompletionItems(layout, at(layout, '"resource.local.title"', 4)) ?? [];
 
-        const packageOnly = items[3];
-        assert.deepEqual(packageOnly?.label, { label: "resource.package.only", description: "package" });
-        assert.equal(packageOnly?.detail, "Bare i pakken");
-        assert.match(packageOnly?.documentation?.value ?? "", /From the components package 17\.15\.0/);
+    it("offers every id inside a binding, in id order, with its text leading the row and the id beside it", () => {
+        const items = complete();
+        assert.deepEqual(
+            items.map((item) => item.label),
+            [
+                { label: "Overskrift", description: "resource.app.header" },
+                { label: "Tittel fra appen", description: "resource.local.title" },
+                { label: "Ikke oppgitt", description: "resource.package.empty" },
+                { label: "Bare i pakken", description: "resource.package.only" }
+            ]
+        );
+        assert.deepEqual(
+            items.map((item) => item.sortText),
+            ["resource.app.header", "resource.local.title", "resource.package.empty", "resource.package.only"]
+        );
+    });
 
+    it("inserts the id over the whole string, and finds it by the id or by words from its text", () => {
+        const packageOnly = complete()[3];
+        assert.equal(packageOnly?.insertText, "resource.package.only");
+        assert.equal(packageOnly?.filterText, "resource.package.only Bare i pakken");
         const start = layout.offsetAt(packageOnly?.range?.start as Position);
         const end = layout.offsetAt(packageOnly?.range?.end as Position);
         assert.equal(layout.getText().slice(start, end), "resource.local.title");
+    });
+
+    it("names the language and source in the details, with every language in the documentation", () => {
+        const packageOnly = complete()[3];
+        assert.equal(packageOnly?.detail, "Bokmål: From the components package 17.15.0");
+        assert.match(packageOnly?.documentation?.value ?? "", /\| Bokmål \| Bare i pakken \| From the components package 17\.15\.0 \|/);
+    });
+
+    it("shortens long texts on the row and marks empty ones", () => {
+        const long = "En svært lang tekst som fortsetter langt forbi det som får plass i en rad i listen";
+        writeFileSync(
+            appTexts,
+            JSON.stringify({
+                language: "nb",
+                resources: [
+                    { id: "resource.local.title", value: long },
+                    { id: "resource.app.header", value: "" }
+                ]
+            })
+        );
+        try {
+            const items = complete();
+            const row = (id: string) => items.find((item) => typeof item.label !== "string" && item.label.description === id);
+            assert.deepEqual(row("resource.local.title")?.label, {
+                label: "En svært lang tekst som fortsetter langt forbi det som får…",
+                description: "resource.local.title"
+            });
+            assert.equal(row("resource.local.title")?.filterText, `resource.local.title ${long}`);
+            assert.deepEqual(row("resource.app.header")?.label, { label: "(empty)", description: "resource.app.header" });
+        } finally {
+            writeAppTexts();
+        }
     });
 
     it("offers nothing outside a binding", () => {

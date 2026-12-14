@@ -64,6 +64,9 @@ export class CompletionItem {
     readonly label: string | { label: string; description?: string };
     readonly kind: number;
     range?: Range;
+    insertText?: string;
+    filterText?: string;
+    sortText?: string;
     detail?: string;
     documentation?: MarkdownString;
     constructor(label: string | { label: string; description?: string }, kind: number) {
