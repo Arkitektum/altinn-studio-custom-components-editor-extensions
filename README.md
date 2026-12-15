@@ -8,6 +8,7 @@ In layout files (`App/ui/<layout set>/layouts/*.json` and `App/ui/layouts/*.json
 
 - **Completion** of text ids inside `resourceBindings`, `textResourceBindings` and `["text", id]` expressions. Each row leads with the id's text and has the id beside it, and choosing a row inserts the id. Typing either the id or words from its text finds it. The selected row shows where the text comes from, and Ctrl+Space opens its full text in every language. The list can be widened by dragging its edge, and VS Code remembers the width.
 - **Hover** on an id, with its text in each of the app's languages and where each comes from. A text the app also has in the package is marked as repeating or replacing the package's, with the package's text beside it when they differ.
+- **Hover on a `resourceBindings` key**, with the id the component shows when the layout leaves the key out, and that id's texts. A key set to its own default is pointed out, since the line can be removed. A key that holds other keys lists each one with its default. The layout schema already completes the keys a component reads, so the hover adds what the schema cannot know: the texts.
 - **Inline preview** of the text after each id, in the language you choose.
 - **Go to definition** from an id to its entry in the app's resource file, or in the package's.
 - **Warnings** for ids in `resourceBindings` that neither the app nor the package has.
@@ -96,7 +97,7 @@ Every dependency is installed from the registry, so a change that spans reposito
 
 ### How the extension uses the components package
 
-It has no dependency on the package. It reads the `resource.<lang>.json` files the package ships in `dist`, in the shape `{ "language", "resources": [{ "id", "value" }] }`, from wherever the app has them. A change to that shape or to where the files sit in the package has to be followed here.
+It has no dependency on the package. It reads the `resource.<lang>.json` files the package ships in `dist`, in the shape `{ "language", "resources": [{ "id", "value" }] }`, and `resourceBindingDefaults.json` (from 17.15.0), each component's resourceBindings keys as dotted paths with their default ids, from wherever the app has them. With an older package there is no hover on keys. A change to those shapes or to where the files sit in the package has to be followed here.
 
 ## Development
 

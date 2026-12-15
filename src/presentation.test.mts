@@ -2,6 +2,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+    bindingKeyHover,
+    bindingKeyMarkdown,
     completionEntry,
     describeSource,
     hoverMarkdown,
@@ -12,6 +14,7 @@ import {
     shortText,
     textRows
 } from "./presentation.ts";
+import type { BindingKey } from "./bindingKeys.ts";
 import { buildAppTexts } from "./appTexts.ts";
 import { findReferences } from "./textReferences.ts";
 import { parseJsonTree } from "./jsonTree.ts";
@@ -195,5 +198,86 @@ describe("missingMessage and languageName", () => {
     it("say what is missing and name the three app languages", () => {
         assert.match(missingMessage("resource.x"), /^"resource\.x" is not in the app's texts or in the components package/);
         assert.deepEqual(["nb", "nn", "en", "se"].map(languageName), ["Bokmål", "Nynorsk", "English", "se"]);
+    });
+});
+
+describe("bindingKeyHover and bindingKeyMarkdown", () => {
+    const resources = (language: string, entries: Record<string, string>) => ({
+        language,
+        path: `resource.${language}.json`,
+        text: JSON.stringify({ language, resources: Object.entries(entries).map(([id, value]) => ({ id, value })) })
+    });
+    const texts = buildAppTexts({
+        appFiles: [
+            resources("nb", { "resource.default": "Standardtittel", "resource.group.title": "Adresse", "resource.blank": "" }),
+            resources("en", { "resource.default": "Default title" })
+        ],
+        packageFiles: [],
+        packageVersion: "17.16.3"
+    });
+    const key = (path: string, value?: string): BindingKey => ({
+        tagName: "custom-address",
+        path,
+        node: { type: "string", offset: 0, length: 0, value: path, closed: true },
+        ...(value === undefined ? {} : { value: { type: "string", offset: 0, length: 0, value, closed: true } })
+    });
+
+    it("shows a key's default id with its texts in every language", () => {
+        const hover = bindingKeyHover(key("title", "resource.mine"), { kind: "key", defaultId: "resource.default" }, texts, "nb");
+        assert.deepEqual(hover.notes, ['Default: "resource.default".']);
+        assert.equal(hover.defaultInfo?.id, "resource.default");
+        assert.equal(
+            bindingKeyMarkdown(hover, "17.16.3"),
+            ["**title** in custom-address", 'Default: "resource.default".', hoverMarkdown(hover.defaultInfo!, "17.16.3")].join("\n\n")
+        );
+    });
+
+    it("says a key set to its own default can be removed", () => {
+        const hover = bindingKeyHover(key("title", "resource.default"), { kind: "key", defaultId: "resource.default" }, texts, "nb");
+        assert.deepEqual(hover.notes, ['Default: "resource.default".', "The layout sets the default id, so this line can be removed."]);
+    });
+
+    it("says when a key has no default, or a default neither source has", () => {
+        assert.deepEqual(bindingKeyHover(key("emptyFieldText"), { kind: "key", defaultId: null }, texts, "nb").notes, [
+            "No default: the component shows no text for it unless the layout sets one."
+        ]);
+        const missing = bindingKeyHover(key("title"), { kind: "key", defaultId: "resource.gone" }, texts, "nb");
+        assert.deepEqual(missing.notes, ['Default: "resource.gone", which is not in the app\'s texts or in the components package.']);
+        assert.equal(missing.defaultInfo, undefined);
+        assert.match(
+            bindingKeyMarkdown(bindingKeyHover(key("title"), { kind: "key", defaultId: "resource.my_title" }, texts, "nb"), undefined),
+            /Default: "resource\.my\\_title", which/
+        );
+    });
+
+    it("lists a group's keys with each default's text in the preview language, as a Markdown list", () => {
+        const hover = bindingKeyHover(
+            key("adresse"),
+            {
+                kind: "group",
+                keys: [
+                    { key: "title", defaultId: "resource.default" },
+                    { key: "emptyFieldText", defaultId: null },
+                    { key: "other", defaultId: "resource.gone" },
+                    { key: "blank", defaultId: "resource.blank" }
+                ]
+            },
+            texts,
+            "en"
+        );
+        assert.deepEqual(hover.groupKeys, [
+            'title: "resource.default", Default title',
+            "emptyFieldText: no default",
+            'other: "resource.gone"',
+            'blank: "resource.blank", (empty)'
+        ]);
+        assert.match(bindingKeyMarkdown(hover, undefined), /\n\n- title: "resource\.default", Default title\n- emptyFieldText: no default\n- other/);
+    });
+
+    it("says the component does not read a key, and escapes Markdown in names", () => {
+        const hover = bindingKeyHover(key("odd_name"), { kind: "unread" }, texts, "nb");
+        assert.deepEqual(hover.notes, ["custom-address does not read this key, so it has no effect."]);
+        assert.equal(hover.groupKeys.length, 0);
+        assert.match(bindingKeyMarkdown(hover, undefined), /^\*\*odd\\_name\*\* in custom-address\n\ncustom-address does not read/);
     });
 });

@@ -1,4 +1,5 @@
 import type { AppTexts, TextInfo, TextValue } from "./appTexts.ts";
+import type { BindingKey, BindingKeyInfo } from "./bindingKeys.ts";
 import type { TextReference } from "./textReferences.ts";
 import { previewValue } from "./appTexts.ts";
 
@@ -136,6 +137,69 @@ export function inlinePreviews(
             }
         ];
     });
+}
+
+/** What the hover on a `resourceBindings` key says, before it is laid out as Markdown or as plain lines. */
+export interface BindingKeyHover {
+    /** The key's path, as the defaults file names it. */
+    key: string;
+    tagName: string;
+    /** Sentences, one per line. */
+    notes: string[];
+    /** The keys of a group, one line each. */
+    groupKeys: string[];
+    /** The default id's texts, when the key has a default either source has. */
+    defaultInfo?: TextInfo;
+}
+
+/**
+ * The hover on a `resourceBindings` key: the id the component shows when the layout does not set the key, with its
+ * texts, or the defaults of each key in a group. The layout schema already lists the keys a component reads, so this
+ * adds what it cannot know: the texts the app would show.
+ */
+export function bindingKeyHover(key: BindingKey, info: BindingKeyInfo, texts: AppTexts, previewLanguage: string): BindingKeyHover {
+    const hover: BindingKeyHover = { key: key.path, tagName: key.tagName, notes: [], groupKeys: [] };
+    if (info.kind === "unread") {
+        hover.notes.push(`${key.tagName} does not read this key, so it has no effect.`);
+    } else if (info.kind === "group") {
+        hover.notes.push(`A group of keys, each with its own default:`);
+        hover.groupKeys = info.keys.map(({ key: name, defaultId }) => `${name}: ${describeDefault(defaultId, texts, previewLanguage)}`);
+    } else if (info.defaultId === null) {
+        hover.notes.push("No default: the component shows no text for it unless the layout sets one.");
+    } else {
+        const defaultInfo = texts.get(info.defaultId);
+        hover.notes.push(
+            defaultInfo
+                ? `Default: "${info.defaultId}".`
+                : `Default: "${info.defaultId}", which is not in the app's texts or in the components package.`
+        );
+        if (key.value?.type === "string" && key.value.value === info.defaultId) {
+            hover.notes.push("The layout sets the default id, so this line can be removed.");
+        }
+        if (defaultInfo) {
+            hover.defaultInfo = defaultInfo;
+        }
+    }
+    return hover;
+}
+
+export function bindingKeyMarkdown(hover: BindingKeyHover, packageVersion: string | undefined): string {
+    return [
+        `**${escapeMarkdown(hover.key)}** in ${escapeMarkdown(hover.tagName)}`,
+        ...hover.notes.map(escapeMarkdown),
+        ...(hover.groupKeys.length > 0 ? [hover.groupKeys.map((line) => `- ${escapeMarkdown(line)}`).join("\n")] : []),
+        ...(hover.defaultInfo ? [hoverMarkdown(hover.defaultInfo, packageVersion)] : [])
+    ].join("\n\n");
+}
+
+/** A default id and its text in the preview language, for one line of a group. */
+function describeDefault(defaultId: string | null, texts: AppTexts, previewLanguage: string): string {
+    if (defaultId === null) {
+        return "no default";
+    }
+    const info = texts.get(defaultId);
+    const value = info ? previewValue(info, previewLanguage) : undefined;
+    return value ? `"${defaultId}", ${shortText(value.value, COMPLETION_TEXT_LENGTH) || "(empty)"}` : `"${defaultId}"`;
 }
 
 /** The hover for an id neither source has, written where the components package reads it. */

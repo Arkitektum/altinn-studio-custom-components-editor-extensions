@@ -3,7 +3,10 @@ import { fileURLToPath } from "node:url";
 
 import type { AppTexts, TextInfo } from "./appTexts.ts";
 import { TEXT_ID_PATTERN, findMissingReferences, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
-import { completionEntry, hoverMarkdown, inlinePreviews, missingMessage, textRows } from "./presentation.ts";
+import { bindingKeyHover, bindingKeyMarkdown, completionEntry, hoverMarkdown, inlinePreviews, missingMessage, textRows } from "./presentation.ts";
+import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
+import type { BindingDefaults } from "./bindingKeys.ts";
+import type { BindingKeyHover } from "./presentation.ts";
 import { ERROR_CODES } from "./jsonRpc.ts";
 import type { JsonRpcMessage } from "./jsonRpc.ts";
 import type { JsonString } from "./jsonTree.ts";
@@ -181,6 +184,10 @@ export class LayoutLanguageServer {
     }
 
     private hover(uri: string, position: Position): unknown {
+        const key = this.keyLookup(uri, position);
+        if (key) {
+            return { contents: { kind: "markdown", value: bindingKeyMarkdown(key.hover, key.packageVersion) }, range: key.range };
+        }
         const found = this.lookup(uri, position);
         if (!found) {
             return null;
@@ -229,6 +236,16 @@ export class LayoutLanguageServer {
             const info = texts?.get(id);
             return texts && info ? { id, rows: textRows(info, texts.packageVersion) } : null;
         }
+        const key = position ? this.keyLookup(uri, position) : undefined;
+        if (key) {
+            const { hover } = key;
+            return {
+                id: `${hover.key} in ${hover.tagName}`,
+                range: key.range,
+                rows: hover.defaultInfo ? textRows(hover.defaultInfo, key.packageVersion) : [],
+                message: [...hover.notes, ...hover.groupKeys.map((line) => `  ${line}`)].join("\n")
+            };
+        }
         const found = position ? this.lookup(uri, position) : undefined;
         if (!found) {
             return null;
@@ -269,15 +286,32 @@ export class LayoutLanguageServer {
         }));
     }
 
-    /** A layout file's text and its app's texts, or undefined for any other file. */
-    private layout(uri: string): { text: string; texts: AppTexts } | undefined {
+    /** A layout file's text, its app's texts and the package's resourceBindings defaults, or undefined for any other file. */
+    private layout(uri: string): { text: string; texts: AppTexts; bindingDefaults?: BindingDefaults } | undefined {
         const path = toPath(uri);
         if (!path || !isLayoutPath(path)) {
             return undefined;
         }
         const text = this.store.readText(path);
-        const texts = text === undefined ? undefined : this.store.forLayout(path)?.texts;
-        return text !== undefined && texts ? { text, texts } : undefined;
+        const found = text === undefined ? undefined : this.store.forLayout(path);
+        return text !== undefined && found
+            ? { text, texts: found.texts, ...(found.bindingDefaults ? { bindingDefaults: found.bindingDefaults } : {}) }
+            : undefined;
+    }
+
+    /** The hover on a `resourceBindings` key at a position, when the package's defaults know its component. */
+    private keyLookup(uri: string, position: Position): { hover: BindingKeyHover; range: Range; packageVersion?: string } | undefined {
+        const layout = this.layout(uri);
+        const key = layout ? findBindingKeyAt(parseJsonTree(layout.text), offsetAt(layout.text, position)) : undefined;
+        const info = layout && key ? bindingKeyInfo(layout.bindingDefaults, key) : undefined;
+        if (!layout || !key || !info) {
+            return undefined;
+        }
+        return {
+            hover: bindingKeyHover(key, info, layout.texts, this.previewLanguage),
+            range: { start: positionAt(layout.text, key.node.offset), end: positionAt(layout.text, key.node.offset + key.node.length) },
+            ...(layout.texts.packageVersion ? { packageVersion: layout.texts.packageVersion } : {})
+        };
     }
 
     /** The string at a position, when it is a known id, or an id in `resourceBindings` that neither source has. */

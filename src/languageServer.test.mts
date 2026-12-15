@@ -65,6 +65,9 @@ before(() => {
         resources: [{ id: "resource.title", value: "Pakkens tittel" }]
     });
     write(join(app, "wwwroot", "altinn-studio-custom-components", "package.json"), { version: "17.16.0" });
+    write(join(app, "wwwroot", "altinn-studio-custom-components", "resourceBindingDefaults.json"), {
+        "custom-header-text": { title: "resource.title", emptyFieldText: null, "part.title": "resource.title" }
+    });
     write(layoutPath, layoutText);
 });
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -158,6 +161,26 @@ interface CompletionList {
         textEdit: { range: { start: { line: number; character: number }; end: { line: number; character: number } }; newText: string };
     }[];
 }
+
+describe("hover on a resourceBindings key", () => {
+    it("shows the key's default id and its texts, over the key's whole string", () => {
+        const answer = request(new LayoutLanguageServer(), "textDocument/hover", {
+            textDocument: { uri: layoutUri },
+            position: at(layoutText, '"title": "resource.title"')
+        })?.result as { contents: { kind: string; value: string }; range: { start: never; end: never } };
+        assert.equal(answer.contents.kind, "markdown");
+        assert.match(answer.contents.value, /^\*\*title\*\* in custom-header-text\n\nDefault: "resource\.title"\.\n\nThe layout sets the default id/);
+        assert.match(answer.contents.value, /Tittel fra appen/);
+        assert.equal(layoutText.slice(offsetAt(layoutText, answer.range.start), offsetAt(layoutText, answer.range.end)), '"title"');
+    });
+
+    it("says a key the component does not read has no effect, and leaves textResourceBindings keys alone", () => {
+        const server = new LayoutLanguageServer();
+        assert.match(hover(server, layoutUri, at(layoutText, '"other"'))?.contents.value ?? "", /does not read this key/);
+        const textBindingTitle = layoutText.indexOf('"title"', layoutText.indexOf("textResourceBindings"));
+        assert.equal(hover(server, layoutUri, positionAt(layoutText, textBindingTitle + 2)), null);
+    });
+});
 
 describe("completion", () => {
     it("lists every id inside a text id's string, text first, replacing what is between the quotes", () => {
@@ -313,6 +336,29 @@ describe("altinn/textInfo", () => {
             rmSync(english);
         }
         assert.equal(textInfo({ id: "resource.nowhere" }), null);
+    });
+
+    it("describes a resourceBindings key in its message, with the default's texts as rows", () => {
+        const answer = textInfo({ position: at(layoutText, '"title": "resource.title"') }) as {
+            id: string;
+            message: string;
+            rows: { text: string }[];
+        };
+        assert.equal(answer.id, "title in custom-header-text");
+        assert.equal(answer.message, 'Default: "resource.title".\nThe layout sets the default id, so this line can be removed.');
+        assert.deepEqual(
+            answer.rows.map((row) => row.text),
+            ["Tittel fra appen"]
+        );
+    });
+
+    it("puts each key of a group on its own indented line of the message", () => {
+        const server = new LayoutLanguageServer();
+        const text = JSON.stringify({ tagName: "custom-header-text", resourceBindings: { part: {} } });
+        const uri = pathToFileURL(join(app, "ui", "form", "layouts", "Group.json")).href;
+        server.handle({ jsonrpc: "2.0", method: "textDocument/didOpen", params: { textDocument: { uri, text, version: 1 } } });
+        const answer = request(server, "altinn/textInfo", { textDocument: { uri }, position: at(text, '"part"') })?.result as { message: string };
+        assert.equal(answer.message, 'A group of keys, each with its own default:\n  title: "resource.title", Tittel fra appen');
     });
 
     it("answers an unknown id in resourceBindings with a message and no rows, and anything else with null", () => {

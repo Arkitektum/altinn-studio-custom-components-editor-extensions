@@ -21,7 +21,10 @@ internal static class TextElements
         string? message = (string?)info["message"];
         if (message is not null)
         {
-            lines.Add(new ClassifiedTextElement(new ClassifiedTextRun(Text, message)));
+            foreach (string line in message.Split('\n'))
+            {
+                lines.Add(new ClassifiedTextElement(new ClassifiedTextRun(Text, line)));
+            }
         }
 
         foreach (JToken row in info["rows"] as JArray ?? new JArray())

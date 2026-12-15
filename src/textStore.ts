@@ -3,6 +3,8 @@ import { join, parse, sep } from "node:path";
 
 import type { AppTexts, ResourceFile } from "./appTexts.ts";
 import { RESOURCE_FILE_PATTERN, buildAppTexts } from "./appTexts.ts";
+import type { BindingDefaults } from "./bindingKeys.ts";
+import { parseBindingDefaults } from "./bindingKeys.ts";
 
 /** The text of a file open in the editor, which may hold changes not saved yet, and a number that changes with it. */
 export interface OpenDocument {
@@ -26,6 +28,8 @@ export interface PackageFolder {
 
 const PACKAGE_NAME = "@arkitektum/altinn-studio-custom-components";
 const WWWROOT_FOLDER = "altinn-studio-custom-components";
+/** The package's default id for each resourceBindings key, published since 17.15.0. */
+const BINDING_DEFAULTS_FILE = "resourceBindingDefaults.json";
 
 /**
  * The `App` folder of the app a layout belongs to: the folder above `ui` in `App/ui/<layout set>/layouts/<page>.json`
@@ -70,13 +74,21 @@ export function findPackageFolder(appFolder: string): PackageFolder | undefined 
     return undefined;
 }
 
+/** What a layout's app gives it: the merged texts, and the package's resourceBindings defaults when it has them. */
+export interface LayoutTexts {
+    texts: AppTexts;
+    appFolder: string;
+    packageFolder?: PackageFolder;
+    bindingDefaults?: BindingDefaults;
+}
+
 /**
  * Reads and merges an app's texts on demand, and reads them again only when a file changes: each request compares the
  * files' modification times and open document versions with those it last read.
  */
 export class TextStore {
     private readonly options: TextStoreOptions;
-    private readonly cache: Map<string, { signature: string; texts: AppTexts; packageFolder?: PackageFolder }> = new Map();
+    private readonly cache: Map<string, { signature: string; result: LayoutTexts }> = new Map();
     /** The last text of each file that parsed as JSON, used while a file is invalid in the middle of an edit. */
     private readonly lastValid: Map<string, string> = new Map();
 
@@ -85,7 +97,7 @@ export class TextStore {
     }
 
     /** The texts for the app a layout belongs to, or undefined when the layout is not in an app. */
-    forLayout(layoutPath: string): { texts: AppTexts; appFolder: string; packageFolder?: PackageFolder } | undefined {
+    forLayout(layoutPath: string): LayoutTexts | undefined {
         const appFolder = findAppFolder(layoutPath);
         if (!appFolder) {
             return undefined;
@@ -93,18 +105,28 @@ export class TextStore {
         const packageFolder = findPackageFolder(appFolder);
         const appPaths = listResourceFiles(join(appFolder, "config", "texts"));
         const packagePaths = packageFolder ? listResourceFiles(packageFolder.folder) : [];
-        const signature = JSON.stringify([packageFolder, ...[...appPaths, ...packagePaths].map((path) => [path, this.fileStamp(path)])]);
+        const defaultsPath = packageFolder ? join(packageFolder.folder, BINDING_DEFAULTS_FILE) : undefined;
+        const watched = defaultsPath ? [...appPaths, ...packagePaths, defaultsPath] : [...appPaths, ...packagePaths];
+        const signature = JSON.stringify([packageFolder, ...watched.map((path) => [path, this.fileStamp(path)])]);
         const cached = this.cache.get(appFolder);
         if (cached?.signature === signature) {
-            return { texts: cached.texts, appFolder, packageFolder: cached.packageFolder };
+            return cached.result;
         }
         const texts = buildAppTexts({
             appFiles: this.readFiles(appPaths),
             packageFiles: this.readFiles(packagePaths),
             packageVersion: packageFolder?.version
         });
-        this.cache.set(appFolder, { signature, texts, packageFolder });
-        return { texts, appFolder, packageFolder };
+        const defaultsText = defaultsPath ? this.readText(defaultsPath) : undefined;
+        const bindingDefaults = defaultsText === undefined ? undefined : parseBindingDefaults(defaultsText);
+        const result: LayoutTexts = {
+            texts,
+            appFolder,
+            ...(packageFolder ? { packageFolder } : {}),
+            ...(bindingDefaults ? { bindingDefaults } : {})
+        };
+        this.cache.set(appFolder, { signature, result });
+        return result;
     }
 
     /** The current text of a file, from the editor when it is open there. */

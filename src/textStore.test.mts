@@ -131,6 +131,25 @@ describe("TextStore", () => {
         assert.equal(store.forLayout(layout)?.texts.get("a.b")?.values[0]?.value, "Edited again");
     });
 
+    it("reads the package's resourceBindings defaults, again after they change, and leaves out a missing or invalid file", () => {
+        const { app, layout } = makeApp("defaults");
+        const folder = join(app, "wwwroot", "altinn-studio-custom-components");
+        write(join(folder, "package.json"), { version: "17.16.3" });
+        const store = new TextStore();
+        assert.equal(store.forLayout(layout)?.bindingDefaults, undefined);
+
+        const path = write(join(folder, "resourceBindingDefaults.json"), { "custom-a": { title: "a.title" } });
+        assert.deepEqual(store.forLayout(layout)?.bindingDefaults, { "custom-a": { title: "a.title" } });
+
+        write(path, { "custom-a": { title: null } });
+        utimesSync(path, new Date(), new Date(Date.now() + 5000));
+        assert.deepEqual(store.forLayout(layout)?.bindingDefaults, { "custom-a": { title: null } });
+
+        write(path, ["not", "defaults"]);
+        utimesSync(path, new Date(), new Date(Date.now() + 10000));
+        assert.equal(store.forLayout(layout)?.bindingDefaults, undefined);
+    });
+
     it("keeps the last valid texts of a file while it is invalid in the middle of an edit", () => {
         const { app, layout } = makeApp("invalid");
         const path = write(join(app, "config", "texts", "resource.nb.json"), resources("nb", { "a.b": "Valid" }));

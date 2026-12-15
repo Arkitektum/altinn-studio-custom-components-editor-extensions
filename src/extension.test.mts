@@ -77,6 +77,9 @@ before(() => {
         ]
     });
     write(join(app, "wwwroot", "altinn-studio-custom-components", "package.json"), { version: "17.15.0" });
+    write(join(app, "wwwroot", "altinn-studio-custom-components", "resourceBindingDefaults.json"), {
+        "custom-header-text": { title: "resource.package.only", emptyFieldText: null }
+    });
 });
 
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -177,6 +180,18 @@ describe("hover", () => {
         const missing = fake.hover[0]?.provider.provideHover(layout, at(layout, '"resource.unknown"', 3));
         assert.match(String(missing?.contents), /not in the app's texts or in the components package/);
         assert.equal(fake.hover[0]?.provider.provideHover(layout, at(layout, '"general.edit"', 3)), undefined);
+    });
+
+    it("shows a resourceBindings key's default with its texts, over the key", () => {
+        const hover = fake.hover[0]?.provider.provideHover(layout, at(layout, '"title": "resource.local.title"', 2));
+        const contents = hover?.contents as { value: string; supportHtml: boolean };
+        assert.match(contents.value, /^\*\*title\*\* in custom-header-text\n\nDefault: "resource\.package\.only"\./);
+        assert.match(contents.value, /\| Bokmål \| Bare i pakken \| v17\.15\.0 \|/);
+        assert.equal(contents.supportHtml, true);
+        const range = hover?.range as Range;
+        assert.equal(layout.getText().slice(layout.offsetAt(range.start), layout.offsetAt(range.end)), '"title"');
+        const empty = fake.hover[0]?.provider.provideHover(layout, at(layout, '"emptyFieldText"', 2));
+        assert.match((empty?.contents as { value: string }).value, /No default/);
     });
 });
 

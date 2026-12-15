@@ -58,24 +58,25 @@ For a teammate with Visual Studio. Please report the answers to each numbered qu
 4. Open a clone of an Altinn app, and a layout file such as `App/ui/form/layouts/DisplayLayout.json`.
 5. Hover a text id in `resourceBindings`, such as `"resource.title"`. Does a tooltip show the id, then each language's text, and where each comes from? Take a screenshot.
 6. Hover an id that does not exist, such as one you make up. Does the tooltip say it is not in the app's texts or the components package?
+7. Hover a key in `resourceBindings`, such as `title`, rather than its id. Does a tooltip show the key and its component, the component's default id, and the default's texts in each language? If the key is set to that same id, does it say the line can be removed? A key that holds other keys, such as `adresse` in `custom-dispensasjon`, should list each of them on its own line.
 
 **Completion**
 
-7. Inside the quotes of a text id in `resourceBindings`, delete the id and type a few letters of a text you know, such as `tittel`. Does a list appear with texts on the left and ids on the right? Take a screenshot.
-8. Select a row. Do its details show the id's texts in every language?
-9. Choose a row. Is the id put between the quotes, replacing what you typed?
+8. Inside the quotes of a text id in `resourceBindings`, delete the id and type a few letters of a text you know, such as `tittel`. Does a list appear with texts on the left and ids on the right? Take a screenshot.
+9. Select a row. Do its details show the id's texts in every language?
+10. Choose a row. Is the id put between the quotes, replacing what you typed?
 
 **Inline preview and warnings**
 
-10. Is there grey text after each known id in the layout, showing its Bokmål text? Does it follow when you change an id to another known one?
-11. Change an id in `resourceBindings` to one that does not exist. Does it get a warning squiggle after a moment, with a tooltip saying it is not in the app's texts or the components package? Does an id that does not exist in `textResourceBindings` stay without one?
+11. Is there grey text after each known id in the layout, showing its Bokmål text? Does it follow when you change an id to another known one?
+12. Change an id in `resourceBindings` to one that does not exist. Does it get a warning squiggle after a moment, with a tooltip saying it is not in the app's texts or the components package? Does an id that does not exist in `textResourceBindings` stay without one?
 
 **Elsewhere**
 
-12. Do Visual Studio's own JSON hovers and completions still work as before, in the layout and in an ordinary JSON file such as `appsettings.json`? Nothing from this extension should appear in `appsettings.json`.
+13. Do Visual Studio's own JSON hovers and completions still work as before, in the layout and in an ordinary JSON file such as `appsettings.json`? Nothing from this extension should appear in `appsettings.json`.
 
 **If nothing appears**
 
-13. Run `node --version` in a terminal. Which version, if any?
-14. Which Visual Studio version is it (Help, About Microsoft Visual Studio)?
-15. Open `%TEMP%\altinn-custom-components-visualstudio.log` and send what it says. If there is no such file, say so: it means the extension never ran.
+14. Run `node --version` in a terminal. Which version, if any?
+15. Which Visual Studio version is it (Help, About Microsoft Visual Studio)?
+16. Open `%TEMP%\altinn-custom-components-visualstudio.log` and send what it says. If there is no such file, say so: it means the extension never ran.

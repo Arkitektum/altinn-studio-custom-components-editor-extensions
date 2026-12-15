@@ -2,7 +2,8 @@ import * as vscode from "vscode";
 
 import type { JsonNode, JsonString } from "./jsonTree.ts";
 import { TEXT_ID_PATTERN, findMissingReferences, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
-import { completionEntry, hoverMarkdown, inlinePreviews, missingMessage } from "./presentation.ts";
+import { bindingKeyHover, bindingKeyMarkdown, completionEntry, hoverMarkdown, inlinePreviews, missingMessage } from "./presentation.ts";
+import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
 import type { AppTexts } from "./appTexts.ts";
 import { TextStore } from "./textStore.ts";
 import { findIdOffset } from "./appTexts.ts";
@@ -117,9 +118,16 @@ export function activate(context: vscode.ExtensionContext): void {
 
         vscode.languages.registerHoverProvider(LAYOUT_SELECTOR, {
             provideHover(document, position) {
-                const texts = textsFor(document);
+                const found = store.forLayout(document.uri.fsPath);
+                const texts = found?.texts;
                 const tree = trees.get(document);
                 const offset = document.offsetAt(position);
+                const key = texts ? findBindingKeyAt(tree, offset) : undefined;
+                const keyInfo = key ? bindingKeyInfo(found?.bindingDefaults, key) : undefined;
+                if (texts && key && keyInfo) {
+                    const hover = bindingKeyHover(key, keyInfo, texts, config().get("previewLanguage", "nb"));
+                    return new vscode.Hover(markdown(bindingKeyMarkdown(hover, texts.packageVersion)), rangeOf(document, key.node));
+                }
                 const node = findStringAt(tree, offset);
                 if (!texts || !node) {
                     return undefined;
