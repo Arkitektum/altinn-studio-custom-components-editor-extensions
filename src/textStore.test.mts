@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 
-import { TextStore, findAppFolder, findPackageFolder, isLayoutPath } from "./textStore.ts";
+import { TextStore, findAppFolder, findPackageFolder, findResourceFile, isLayoutPath } from "./textStore.ts";
 
 const root = mkdtempSync(join(tmpdir(), "text-store-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -53,6 +53,29 @@ describe("isLayoutPath", () => {
             ["", "r", "src", "layouts", "Page.json"]
         ]) {
             assert.equal(isLayoutPath(path.join(sep)), false, path.join("/"));
+        }
+    });
+});
+
+describe("findResourceFile", () => {
+    it("finds the app and language of App/config/texts/resource.<lang>.json", () => {
+        const app = join(sep, "repos", "my-app", "App");
+        assert.deepEqual(findResourceFile(join(app, "config", "texts", "resource.nb.json")), { appFolder: app, language: "nb" });
+        assert.deepEqual(findResourceFile(join(app, "config", "texts", "resource.en-GB.json"))?.language, "en-GB");
+    });
+
+    it("ignores the package's copies and other files", () => {
+        const app = join(sep, "repos", "my-app", "App");
+        for (const path of [
+            join(app, "wwwroot", "altinn-studio-custom-components", "resource.nb.json"),
+            join(app, "config", "texts", "other.json"),
+            join(app, "config", "resource.nb.json"),
+            join(app, "other", "texts", "resource.nb.json"),
+            join(app, "config", "other", "resource.nb.json"),
+            join(sep, "repos", "my-app", "Other", "config", "texts", "resource.nb.json"),
+            join("config", "texts", "resource.nb.json")
+        ]) {
+            assert.equal(findResourceFile(path), undefined, path);
         }
     });
 });

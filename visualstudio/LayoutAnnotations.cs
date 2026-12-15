@@ -76,9 +76,12 @@ internal sealed class LayoutAnnotations
 
     public IReadOnlyList<LayoutPreview> Previews { get; private set; } = Array.Empty<LayoutPreview>();
 
-    /// <summary>The layout's annotations, shared by its taggers, or null for a buffer that is not a layout.</summary>
+    /// <summary>
+    /// The annotations of a layout or of one of the app's resource files, shared by its taggers, or null for any other
+    /// buffer. A resource file gets only hints, on entries that copy the package, and no previews.
+    /// </summary>
     public static LayoutAnnotations? For(ITextBuffer buffer, LayoutServer server, JoinableTaskContext joinableTaskContext) =>
-        LayoutFiles.IsLayout(LayoutFiles.PathOf(buffer))
+        LayoutFiles.IsLayout(LayoutFiles.PathOf(buffer)) || LayoutFiles.IsAppResource(LayoutFiles.PathOf(buffer))
             ? buffer.Properties.GetOrCreateSingletonProperty(() => new LayoutAnnotations(buffer, server, joinableTaskContext))
             : null;
 

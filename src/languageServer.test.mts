@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 
 import { LayoutLanguageServer, offsetAt, positionAt } from "./languageServer.ts";
-import { missingMessage, untranslatedMessage } from "./presentation.ts";
+import { copiedEntryMessage, missingMessage, removeAllCopiesTitle, removeCopyTitle, untranslatedMessage } from "./presentation.ts";
 import type { JsonRpcMessage } from "./jsonRpc.ts";
 
 const root = mkdtempSync(join(tmpdir(), "language-server-"));
@@ -73,7 +73,7 @@ before(() => {
 after(() => rmSync(root, { recursive: true, force: true }));
 
 describe("initialize and shutdown", () => {
-    it("offers hover, completion, inlay hints, go to definition, rename, diagnostics and whole-document sync, and logs the client", () => {
+    it("offers hover, completion, inlay hints, go to definition, rename, quick fixes, diagnostics and whole-document sync, and logs the client", () => {
         const logged: string[] = [];
         const server = new LayoutLanguageServer((line) => logged.push(line));
         const answer = request(server, "initialize", { clientInfo: { name: "Visual Studio", version: "18.0" } });
@@ -84,6 +84,7 @@ describe("initialize and shutdown", () => {
             inlayHintProvider: true,
             definitionProvider: true,
             renameProvider: { prepareProvider: true },
+            codeActionProvider: { codeActionKinds: ["quickfix"] },
             diagnosticProvider: { interFileDependencies: true, workspaceDiagnostics: false }
         });
         assert.deepEqual(logged, ["initialize from Visual Studio 18.0"]);
@@ -478,6 +479,106 @@ describe("diagnostics", () => {
         const off = new LayoutLanguageServer();
         request(off, "initialize", { initializationOptions: { diagnosticsEnabled: false } });
         assert.deepEqual((request(off, "textDocument/diagnostic", { textDocument: { uri: layoutUri } })?.result as Report).items, []);
+    });
+});
+
+describe("copies of package texts in the app's resource file", () => {
+    it("hints at each copied entry, and offers removing it or every copy, as edits that keep the file valid", () => {
+        const original = readFileSync(appTexts, "utf8");
+        const packageNb = join(app, "wwwroot", "altinn-studio-custom-components", "resource.nb.json");
+        const originalPackage = readFileSync(packageNb, "utf8");
+        write(packageNb, {
+            language: "nb",
+            resources: [
+                { id: "resource.title", value: "Pakkens tittel" },
+                { id: "resource.other", value: "Annen" }
+            ]
+        });
+        write(appTexts, {
+            language: "nb",
+            resources: [
+                { id: "resource.title", value: "Pakkens tittel" },
+                { id: "app.own", value: "Egen" },
+                { id: "resource.other", value: "Annen" }
+            ]
+        });
+        try {
+            const text = readFileSync(appTexts, "utf8");
+            const uri = pathToFileURL(appTexts).href;
+            const server = new LayoutLanguageServer();
+            const report = request(server, "textDocument/diagnostic", { textDocument: { uri } })?.result as {
+                items: { range: { start: never; end: never }; severity: number; source: string; message: string }[];
+            };
+            assert.deepEqual(
+                report.items.map((item) => [item.severity, item.source, item.message]),
+                [
+                    [4, "Altinn Custom Components", copiedEntryMessage("resource.title", "nb")],
+                    [4, "Altinn Custom Components", copiedEntryMessage("resource.other", "nb")]
+                ]
+            );
+            assert.equal(text.slice(offsetAt(text, report.items[0]!.range.start), offsetAt(text, report.items[0]!.range.end)), '"resource.title"');
+
+            type Action = {
+                title: string;
+                kind: string;
+                isPreferred: boolean;
+                edit: { changes: Record<string, { range: { start: never; end: never }; newText: string }[]> };
+            };
+            const actionsAt = (quoted: string) =>
+                request(server, "textDocument/codeAction", {
+                    textDocument: { uri },
+                    range: { start: at(text, quoted), end: at(text, quoted) },
+                    context: { diagnostics: [] }
+                })?.result as Action[];
+            const apply = (edits: { range: { start: never; end: never }; newText: string }[]) =>
+                edits
+                    .map((edit) => ({ from: offsetAt(text, edit.range.start), to: offsetAt(text, edit.range.end), newText: edit.newText }))
+                    .sort((a, b) => b.from - a.from)
+                    .reduce((result, edit) => result.slice(0, edit.from) + edit.newText + result.slice(edit.to), text);
+            const ids = (result: string) => (JSON.parse(result) as { resources: { id: string }[] }).resources.map((entry) => entry.id);
+
+            const actions = actionsAt('"resource.title"');
+            assert.deepEqual(
+                actions.map((action) => [action.title, action.kind, action.isPreferred]),
+                [
+                    [removeCopyTitle("resource.title"), "quickfix", true],
+                    [removeAllCopiesTitle(2), "quickfix", false]
+                ]
+            );
+            assert.deepEqual(ids(apply(actions[0]!.edit.changes[uri]!)), ["app.own", "resource.other"]);
+            assert.deepEqual(ids(apply(actions[1]!.edit.changes[uri]!)), ["app.own"]);
+            assert.deepEqual(actionsAt('"app.own"'), []);
+            write(appTexts, {
+                language: "nb",
+                resources: [
+                    { id: "resource.title", value: "Pakkens tittel" },
+                    { id: "app.own", value: "Egen" }
+                ]
+            });
+            const single = readFileSync(appTexts, "utf8");
+            const onlyOne = request(server, "textDocument/codeAction", {
+                textDocument: { uri },
+                range: { start: at(single, '"resource.title"'), end: at(single, '"resource.title"') }
+            })?.result as Action[];
+            assert.deepEqual(
+                onlyOne.map((action) => action.title),
+                [removeCopyTitle("resource.title")]
+            );
+            assert.deepEqual(
+                request(server, "textDocument/codeAction", {
+                    textDocument: { uri: layoutUri },
+                    range: { start: at(layoutText, '"resource.title"'), end: at(layoutText, '"resource.title"') }
+                })?.result,
+                []
+            );
+
+            const off = new LayoutLanguageServer();
+            request(off, "initialize", { initializationOptions: { diagnosticsEnabled: false } });
+            assert.deepEqual((request(off, "textDocument/diagnostic", { textDocument: { uri } })?.result as { items: unknown[] }).items, []);
+        } finally {
+            write(appTexts, original);
+            write(packageNb, originalPackage);
+        }
     });
 });
 

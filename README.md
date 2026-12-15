@@ -15,6 +15,7 @@ In layout files (`App/ui/<layout set>/layouts/*.json` and `App/ui/layouts/*.json
 - **Rename** (F2) of an id only the app has, in every layout of the app and in each of its resource files. An id the package has is not renamed: the app would only rename its copy, and its layouts would lose the package's text. The new id must have the dotted shape (`a.b`) and be free in both the app and the package.
 - **Warnings** for ids in `resourceBindings` that neither the app nor the package has.
 - **Hints** on ids, wherever they are used, that have no text in one or more of the app's languages, in the app or the package (an empty text counts as a text), and on ids whose app text is the package's word for word in a language, since the app's copy can be removed. They show as faint dots under the id rather than a squiggle, and stay out of the Problems panel.
+- **Hints in the app's resource files** on each entry whose text is the package's word for word in the file's language, with quick fixes (Ctrl+. in VS Code, Alt+Enter in Rider) that remove that entry, or every such entry in the file at once. The package's text is then used instead, which is where shared texts belong. An entry whose text differs from the package's is left alone: it is a deliberate replacement.
 
 ## Where the texts come from
 
@@ -35,7 +36,7 @@ A fresh clone has neither `node_modules` nor `wwwroot` until it is built, so onl
 
 ## Visual Studio and Rider (proof of concept)
 
-The same texts are in Visual Studio and JetBrains Rider, through a language server ([`src/server.ts`](src/server.ts)) that gives hover, completion, go to definition, rename, inline previews and warnings, from the same code as here. Rider starts it through LSP4IJ. Visual Studio does not run language servers for its own JSON type, so its extension starts the server itself and adds them through Visual Studio's editor API. There, go to definition opens the resource file in Peek, from where it can be promoted to a tab of its own, and rename is not offered: Visual Studio has no rename an extension can join without its Shell API, which this one does not use. Both are attached to each release beside the VS Code extension. Setup and a test sheet for each are in [`visualstudio/README.md`](visualstudio/README.md) and [`rider/README.md`](rider/README.md).
+The same texts are in Visual Studio and JetBrains Rider, through a language server ([`src/server.ts`](src/server.ts)) that gives hover, completion, go to definition, rename, inline previews and warnings, from the same code as here. Rider starts it through LSP4IJ. Visual Studio does not run language servers for its own JSON type, so its extension starts the server itself and adds them through Visual Studio's editor API. There, go to definition opens the resource file in Peek, from where it can be promoted to a tab of its own, and rename is not offered: Visual Studio has no rename an extension can join without its Shell API, which this one does not use. The hints in the app's resource files show there too, without the quick fixes that remove the copies. Both are attached to each release beside the VS Code extension. Setup and a test sheet for each are in [`visualstudio/README.md`](visualstudio/README.md) and [`rider/README.md`](rider/README.md).
 
 ## Installation
 
@@ -50,12 +51,12 @@ VS Code 1.100 or later is needed. A newer release is installed the same way, ove
 
 ## Settings
 
-| Setting                                          | Default | What it does                                                                                                    |
-| ------------------------------------------------ | ------- | --------------------------------------------------------------------------------------------------------------- |
-| `altinnCustomComponents.previewLanguage`         | `nb`    | The language of the inline preview and completion details. The app's first language if it has none in this one. |
-| `altinnCustomComponents.inlinePreview.enabled`   | `true`  | Show the text after each id.                                                                                    |
-| `altinnCustomComponents.inlinePreview.maxLength` | `40`    | Cut the inline preview to this many characters.                                                                 |
-| `altinnCustomComponents.diagnostics.enabled`     | `true`  | Warn about unknown ids in `resourceBindings`, and hint at ids missing a language or copied from the package.    |
+| Setting                                          | Default | What it does                                                                                                                                             |
+| ------------------------------------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `altinnCustomComponents.previewLanguage`         | `nb`    | The language of the inline preview and completion details. The app's first language if it has none in this one.                                          |
+| `altinnCustomComponents.inlinePreview.enabled`   | `true`  | Show the text after each id.                                                                                                                             |
+| `altinnCustomComponents.inlinePreview.maxLength` | `40`    | Cut the inline preview to this many characters.                                                                                                          |
+| `altinnCustomComponents.diagnostics.enabled`     | `true`  | Warn about unknown ids in `resourceBindings`, and hint at ids missing a language or copied from the package, in layouts and in the app's resource files. |
 
 VS Code's own `editor.inlayHints.enabled` also switches the inline preview off, or shows it only while a key is held.
 

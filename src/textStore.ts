@@ -49,6 +49,20 @@ export function findAppFolder(filePath: string): string | undefined {
 }
 
 /**
+ * The `App` folder and language of one of an app's own resource files, `App/config/texts/resource.<lang>.json`.
+ * Undefined for any other file.
+ */
+export function findResourceFile(filePath: string): { appFolder: string; language: string } | undefined {
+    const { root } = parse(filePath);
+    const segments = filePath.slice(root.length).split(/[\\/]/);
+    const language = RESOURCE_FILE_PATTERN.exec(segments[segments.length - 1] ?? "")?.[1];
+    const [app, config, texts] = segments.slice(-4, -1);
+    return language && app === "App" && config === "config" && texts === "texts"
+        ? { appFolder: root + segments.slice(0, -3).join(sep), language }
+        : undefined;
+}
+
+/**
  * Whether the file is a layout page: a `.json` file in a `layouts` folder under an app's `App/ui`. The same files the VS
  * Code extension's document selector picks, for editors that cannot be told a path pattern.
  */
@@ -103,9 +117,11 @@ export class TextStore {
     /** The texts for the app a layout belongs to, or undefined when the layout is not in an app. */
     forLayout(layoutPath: string): LayoutTexts | undefined {
         const appFolder = findAppFolder(layoutPath);
-        if (!appFolder) {
-            return undefined;
-        }
+        return appFolder ? this.forApp(appFolder) : undefined;
+    }
+
+    /** The texts of the app whose `App` folder this is. */
+    forApp(appFolder: string): LayoutTexts {
         const packageFolder = findPackageFolder(appFolder);
         const appPaths = listResourceFiles(join(appFolder, "config", "texts"));
         const packagePaths = packageFolder ? listResourceFiles(packageFolder.folder) : [];

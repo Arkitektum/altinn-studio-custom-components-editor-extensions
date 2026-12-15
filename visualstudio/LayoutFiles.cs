@@ -38,6 +38,28 @@ internal static class LayoutFiles
         return false;
     }
 
+    /// <summary>
+    /// Whether the file is one of an app's own resource files, App/config/texts/resource.&lt;lang&gt;.json, where the
+    /// server points out entries that copy the components package. The same rule as findResourceFile in
+    /// ../src/textStore.ts.
+    /// </summary>
+    public static bool IsAppResource(string? path)
+    {
+        if (path is null)
+        {
+            return false;
+        }
+
+        string[] segments = path.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
+        int last = segments.Length - 1;
+        return last >= 3
+            && segments[last].StartsWith("resource.", StringComparison.Ordinal)
+            && segments[last].EndsWith(".json", StringComparison.Ordinal)
+            && segments[last - 1] == "texts"
+            && segments[last - 2] == "config"
+            && segments[last - 3] == "App";
+    }
+
     /// <summary>The language server's position (line, and UTF-16 character within it) of a point.</summary>
     public static (int Line, int Character) PositionOf(SnapshotPoint point)
     {

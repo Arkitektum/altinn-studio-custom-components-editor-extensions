@@ -66,6 +66,19 @@ export class MarkdownString {
 }
 
 export const CompletionItemKind = { Field: 4, Text: 18 };
+
+export const CodeActionKind = { QuickFix: "quickfix" };
+
+export class CodeAction {
+    readonly title: string;
+    readonly kind: string;
+    edit?: WorkspaceEdit;
+    isPreferred?: boolean;
+    constructor(title: string, kind: string) {
+        this.title = title;
+        this.kind = kind;
+    }
+}
 export const DiagnosticSeverity = { Error: 0, Warning: 1, Information: 2, Hint: 3 };
 
 export class CompletionItem {
@@ -199,6 +212,11 @@ export const fake = {
         provider: { provideInlayHints(d: FakeDocument, r: Range): InlayHint[]; onDidChangeInlayHints: unknown };
     }[],
     definition: [] as { selector: DocumentFilter; provider: { provideDefinition(d: FakeDocument, p: Position): Location[] | undefined } }[],
+    codeActions: [] as {
+        selector: DocumentFilter;
+        provider: { provideCodeActions(d: FakeDocument, r: Range): CodeAction[] };
+        metadata: unknown;
+    }[],
     rename: [] as {
         selector: DocumentFilter;
         provider: {
@@ -221,6 +239,7 @@ export const fake = {
         this.inlayHints = [];
         this.definition = [];
         this.rename = [];
+        this.codeActions = [];
         this.diagnostics.clear();
         this.listeners = { open: [], change: [], close: [], configuration: [] };
     }
@@ -244,6 +263,10 @@ export const languages = {
     },
     registerDefinitionProvider: (selector: DocumentFilter, provider: (typeof fake.definition)[number]["provider"]) => {
         fake.definition.push({ selector, provider });
+        return disposable;
+    },
+    registerCodeActionsProvider: (selector: DocumentFilter, provider: (typeof fake.codeActions)[number]["provider"], metadata: unknown) => {
+        fake.codeActions.push({ selector, provider, metadata });
         return disposable;
     },
     registerRenameProvider: (selector: DocumentFilter, provider: (typeof fake.rename)[number]["provider"]) => {

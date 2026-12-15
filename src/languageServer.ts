@@ -8,21 +8,27 @@ import {
     bindingKeyHover,
     bindingKeyMarkdown,
     completionEntry,
+    copiedEntryMessage,
     hoverMarkdown,
     inlinePreviews,
     missingMessage,
+    removeAllCopiesTitle,
+    removeCopyTitle,
     textRows
 } from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
+import { findCopiedEntries, removalEdits } from "./resourceCopies.ts";
 import { planRename, renameRefusal } from "./rename.ts";
 import type { BindingDefaults } from "./bindingKeys.ts";
 import type { BindingKeyHover } from "./presentation.ts";
+import type { CopiedEntry } from "./resourceCopies.ts";
 import { ERROR_CODES } from "./jsonRpc.ts";
 import type { JsonRpcMessage } from "./jsonRpc.ts";
 import type { JsonString } from "./jsonTree.ts";
 import { TextStore } from "./textStore.ts";
 import { definitionTargets } from "./appTexts.ts";
 import { findDataBindingAt } from "./dataModels.ts";
+import { findResourceFile } from "./textStore.ts";
 import { isLayoutPath } from "./textStore.ts";
 import { layoutDiagnostics } from "./layoutDiagnostics.ts";
 import { parseJsonTree } from "./jsonTree.ts";
@@ -135,6 +141,7 @@ export class LayoutLanguageServer {
                         inlayHintProvider: true,
                         definitionProvider: true,
                         renameProvider: { prepareProvider: true },
+                        codeActionProvider: { codeActionKinds: ["quickfix"] },
                         // A layout's warnings change when its app's resource files do.
                         diagnosticProvider: { interFileDependencies: true, workspaceDiagnostics: false }
                     },
@@ -194,6 +201,8 @@ export class LayoutLanguageServer {
                 this.log(`rename in ${fileName(uri)}: ${Object.keys(result.changes).length} files`);
                 return result;
             }
+            case "textDocument/codeAction":
+                return this.codeActions((params.textDocument as { uri: string }).uri, params.range as Range);
             case "textDocument/inlayHint":
                 return this.inlayHints((params.textDocument as { uri: string }).uri, params.range as Range | undefined);
             case "textDocument/diagnostic":
@@ -391,6 +400,15 @@ export class LayoutLanguageServer {
      * without a text in some of the app's languages, as in VS Code.
      */
     private diagnostics(uri: string): unknown[] {
+        const copies = this.diagnosticsEnabled ? this.copies(uri) : undefined;
+        if (copies) {
+            return copies.entries.map((copy) => ({
+                range: { start: positionAt(copies.text, copy.idNode.offset), end: positionAt(copies.text, copy.idNode.offset + copy.idNode.length) },
+                severity: 4,
+                source: "Altinn Custom Components",
+                message: copiedEntryMessage(copy.id, copies.language)
+            }));
+        }
         const layout = this.diagnosticsEnabled ? this.layout(uri) : undefined;
         if (!layout) {
             return [];
@@ -402,6 +420,57 @@ export class LayoutLanguageServer {
             source: "Altinn Custom Components",
             message: problem.message
         }));
+    }
+
+    /**
+     * The quick fixes in an app resource file for the copied entries in the range: removing that entry, and removing
+     * every copied entry in the file when there are more.
+     */
+    private codeActions(uri: string, range: Range): unknown[] {
+        const copies = this.copies(uri);
+        if (!copies) {
+            return [];
+        }
+        const { text, entries } = copies;
+        const start = offsetAt(text, range.start);
+        const end = offsetAt(text, range.end);
+        const here = entries.filter((copy) => copy.idNode.offset <= end && copy.idNode.offset + copy.idNode.length >= start);
+        const action = (title: string, indexes: number[], isPreferred: boolean) => ({
+            title,
+            kind: "quickfix",
+            isPreferred,
+            edit: {
+                changes: {
+                    [uri]: removalEdits(text, indexes).map((removal) => ({
+                        range: { start: positionAt(text, removal.offset), end: positionAt(text, removal.offset + removal.length) },
+                        newText: ""
+                    }))
+                }
+            }
+        });
+        return [
+            ...here.map((copy) => action(removeCopyTitle(copy.id), [copy.index], true)),
+            ...(here.length > 0 && entries.length > 1
+                ? [
+                      action(
+                          removeAllCopiesTitle(entries.length),
+                          entries.map((copy) => copy.index),
+                          false
+                      )
+                  ]
+                : [])
+        ];
+    }
+
+    /** An app resource file's text, language and the entries that copy the package, or undefined for any other file. */
+    private copies(uri: string): { text: string; language: string; entries: CopiedEntry[] } | undefined {
+        const path = toPath(uri);
+        const file = path ? findResourceFile(path) : undefined;
+        const text = path && file ? this.store.readText(path) : undefined;
+        if (!file || text === undefined) {
+            return undefined;
+        }
+        return { text, language: file.language, entries: findCopiedEntries(text, file.language, this.store.forApp(file.appFolder).texts) };
     }
 
     /** A layout file's text, its app's texts and the package's resourceBindings defaults, or undefined for any other file. */

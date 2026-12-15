@@ -2,19 +2,24 @@ import * as vscode from "vscode";
 
 import type { JsonNode, JsonString } from "./jsonTree.ts";
 import { TEXT_ID_PATTERN, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
+import { TextStore, findResourceFile } from "./textStore.ts";
 import {
     bindingEntries,
     bindingKeyHover,
     bindingKeyMarkdown,
     completionEntry,
+    copiedEntryMessage,
     hoverMarkdown,
     inlinePreviews,
-    missingMessage
+    missingMessage,
+    removeAllCopiesTitle,
+    removeCopyTitle
 } from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
+import { findCopiedEntries, removalEdits } from "./resourceCopies.ts";
 import { planRename, renameRefusal } from "./rename.ts";
 import type { AppTexts } from "./appTexts.ts";
-import { TextStore } from "./textStore.ts";
+import type { CopiedEntry } from "./resourceCopies.ts";
 import { definitionTargets } from "./appTexts.ts";
 import { findDataBindingAt } from "./dataModels.ts";
 import { layoutDiagnostics } from "./layoutDiagnostics.ts";
@@ -22,6 +27,9 @@ import { parseJsonTree } from "./jsonTree.ts";
 
 /** Layout pages, in apps with layout sets (`App/ui/<set>/layouts`) and without (`App/ui/layouts`). */
 const LAYOUT_SELECTOR: vscode.DocumentSelector = { language: "json", scheme: "file", pattern: "**/App/ui/**/layouts/*.json" };
+
+/** The app's own resource files, where entries that copy the package's texts are pointed out and can be removed. */
+const RESOURCE_SELECTOR: vscode.DocumentSelector = { language: "json", scheme: "file", pattern: "**/App/config/texts/resource.*.json" };
 
 /** The files whose changes change what the layouts show. node_modules is left to the per-request check, since VS Code does not watch it. */
 const TEXT_FILE_GLOBS = ["**/App/config/texts/resource.*.json", "**/App/wwwroot/altinn-studio-custom-components/resource.*.json"];
@@ -45,7 +53,34 @@ export function activate(context: vscode.ExtensionContext): void {
     const textsFor = (document: vscode.TextDocument): AppTexts | undefined => store.forLayout(document.uri.fsPath)?.texts;
     const config = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration(CONFIGURATION);
 
+    /** The copied entries of an app resource file, or undefined for any other document. */
+    const copiesIn = (document: vscode.TextDocument): CopiedEntry[] | undefined => {
+        const file = vscode.languages.match(RESOURCE_SELECTOR, document) ? findResourceFile(document.uri.fsPath) : undefined;
+        return file ? findCopiedEntries(document.getText(), file.language, store.forApp(file.appFolder).texts) : undefined;
+    };
+
     const refreshDiagnostics = (document: vscode.TextDocument): void => {
+        const copies = copiesIn(document);
+        if (copies) {
+            if (!config().get("diagnostics.enabled", true)) {
+                diagnostics.delete(document.uri);
+                return;
+            }
+            const language = findResourceFile(document.uri.fsPath)?.language ?? "";
+            diagnostics.set(
+                document.uri,
+                copies.map((copy) => {
+                    const diagnostic = new vscode.Diagnostic(
+                        rangeOf(document, copy.idNode),
+                        copiedEntryMessage(copy.id, language),
+                        vscode.DiagnosticSeverity.Hint
+                    );
+                    diagnostic.source = "Altinn Custom Components";
+                    return diagnostic;
+                })
+            );
+            return;
+        }
         if (!vscode.languages.match(LAYOUT_SELECTOR, document)) {
             return;
         }
@@ -234,6 +269,45 @@ export function activate(context: vscode.ExtensionContext): void {
                 return edit;
             }
         }),
+
+        vscode.languages.registerCodeActionsProvider(
+            RESOURCE_SELECTOR,
+            {
+                provideCodeActions(document, range) {
+                    const copies = copiesIn(document) ?? [];
+                    const start = document.offsetAt(range.start);
+                    const end = document.offsetAt(range.end);
+                    const here = copies.filter((copy) => copy.idNode.offset <= end && copy.idNode.offset + copy.idNode.length >= start);
+                    const text = document.getText();
+                    const action = (title: string, indexes: number[], preferred: boolean): vscode.CodeAction => {
+                        const fix = new vscode.CodeAction(title, vscode.CodeActionKind.QuickFix);
+                        fix.edit = new vscode.WorkspaceEdit();
+                        for (const removal of removalEdits(text, indexes)) {
+                            fix.edit.replace(
+                                document.uri,
+                                new vscode.Range(positionIn(text, removal.offset), positionIn(text, removal.offset + removal.length)),
+                                ""
+                            );
+                        }
+                        fix.isPreferred = preferred;
+                        return fix;
+                    };
+                    return [
+                        ...here.map((copy) => action(removeCopyTitle(copy.id), [copy.index], true)),
+                        ...(here.length > 0 && copies.length > 1
+                            ? [
+                                  action(
+                                      removeAllCopiesTitle(copies.length),
+                                      copies.map((copy) => copy.index),
+                                      false
+                                  )
+                              ]
+                            : [])
+                    ];
+                }
+            },
+            { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }
+        ),
 
         vscode.workspace.onDidOpenTextDocument(scheduleDiagnostics),
         vscode.workspace.onDidChangeTextDocument((event) => {

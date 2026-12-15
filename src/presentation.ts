@@ -239,6 +239,21 @@ export function copiedMessage(id: string, languages: string[]): string {
     return `The app's ${listLanguages(languages, "and")} ${plural ? "texts" : "text"} for "${id}" ${plural ? "are" : "is"} the same as the components package's, so the app's copy can be removed from ${plural ? "its resource files" : "its resource file"}.`;
 }
 
+/** The hint on an entry of the app's resource file that is the package's text word for word. */
+export function copiedEntryMessage(id: string, language: string): string {
+    return `The components package has the same ${languageName(language)} text for "${id}", so the app's copy can be removed.`;
+}
+
+/** The quick fix that removes one copied entry. */
+export function removeCopyTitle(id: string): string {
+    return `Remove the app's copy of "${id}"`;
+}
+
+/** The quick fix that removes every copied entry in a file. */
+export function removeAllCopiesTitle(count: number): string {
+    return `Remove all ${count} copies of package texts from this file`;
+}
+
 /** Language names in a sentence: `Bokmål`, `Bokmål or Nynorsk`, `Bokmål, Nynorsk or English`. */
 function listLanguages(languages: string[], conjunction: "and" | "or"): string {
     const names = languages.map(languageName);

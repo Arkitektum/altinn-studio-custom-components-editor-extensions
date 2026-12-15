@@ -7,7 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { tmpdir } from "node:os";
 
 import { FakeDocument, Position, Range, fake } from "./vscode.fake.ts";
-import { copiedMessage } from "./presentation.ts";
+import { copiedEntryMessage, copiedMessage, removeAllCopiesTitle, removeCopyTitle } from "./presentation.ts";
 
 // The extension imports "vscode", which only exists inside the editor. Here it is the fake beside this file.
 registerHooks({
@@ -288,6 +288,79 @@ describe("go to definition", () => {
         } finally {
             rmSync(appNn);
         }
+    });
+});
+
+describe("copies of package texts in the app's resource file", () => {
+    it("hints at each copied entry, and offers removing it or every copy", async () => {
+        const text = JSON.stringify(
+            {
+                language: "nb",
+                resources: [
+                    { id: "resource.package.empty", value: "Ikke oppgitt" },
+                    { id: "resource.local.title", value: "Tittel fra appen" },
+                    { id: "resource.package.only", value: "Bare i pakken" }
+                ]
+            },
+            null,
+            4
+        );
+        const document = new FakeDocument(appTexts, text);
+        fake.documents.push(document);
+        fake.listeners.open.forEach((listener) => listener(document));
+        await sleep(400);
+        const hints = fake.diagnostics.get(document.uri.toString()) ?? [];
+        assert.deepEqual(
+            hints.map((diagnostic) => [diagnostic.severity, diagnostic.source, diagnostic.message]),
+            [
+                [3, "Altinn Custom Components", copiedEntryMessage("resource.package.empty", "nb")],
+                [3, "Altinn Custom Components", copiedEntryMessage("resource.package.only", "nb")]
+            ]
+        );
+        const hinted = hints[0]?.range as Range;
+        assert.equal(text.slice(document.offsetAt(hinted.start), document.offsetAt(hinted.end)), '"resource.package.empty"');
+
+        const position = at(document, '"resource.package.only"', 3);
+        const actions = fake.codeActions[0]!.provider.provideCodeActions(document, new Range(position, position));
+        assert.deepEqual(
+            actions.map((action) => [action.title, action.kind, action.isPreferred]),
+            [
+                [removeCopyTitle("resource.package.only"), "quickfix", true],
+                [removeAllCopiesTitle(2), "quickfix", false]
+            ]
+        );
+        const apply = (edit: { replacements: { range: Range; newText: string }[] } | undefined): string[] => {
+            const result = [...(edit?.replacements ?? [])]
+                .map((replacement) => ({
+                    from: document.offsetAt(replacement.range.start),
+                    to: document.offsetAt(replacement.range.end),
+                    newText: replacement.newText
+                }))
+                .sort((a, b) => b.from - a.from)
+                .reduce((current, change) => current.slice(0, change.from) + change.newText + current.slice(change.to), text);
+            return (JSON.parse(result) as { resources: { id: string }[] }).resources.map((entry) => entry.id);
+        };
+        assert.deepEqual(apply(actions[0]?.edit), ["resource.package.empty", "resource.local.title"]);
+        assert.deepEqual(apply(actions[1]?.edit), ["resource.local.title"]);
+        const own = at(document, '"resource.local.title"', 3);
+        assert.deepEqual(fake.codeActions[0]!.provider.provideCodeActions(document, new Range(own, own)), []);
+        assert.deepEqual(fake.codeActions[0]!.metadata, { providedCodeActionKinds: ["quickfix"] });
+
+        const singleText = JSON.stringify({ language: "nb", resources: [{ id: "resource.package.only", value: "Bare i pakken" }] }, null, 4);
+        const single = new FakeDocument(appTexts, singleText);
+        const singleAt = at(single, '"resource.package.only"', 3);
+        fake.documents.splice(fake.documents.indexOf(document), 1, single);
+        assert.deepEqual(
+            fake.codeActions[0]!.provider.provideCodeActions(single, new Range(singleAt, singleAt)).map((action) => action.title),
+            [removeCopyTitle("resource.package.only")]
+        );
+        const plain = new FakeDocument(appTexts, singleText, "plaintext");
+        assert.deepEqual(fake.codeActions[0]!.provider.provideCodeActions(plain, new Range(singleAt, singleAt)), []);
+
+        fake.settings["altinnCustomComponents.diagnostics.enabled"] = false;
+        fake.listeners.open.forEach((listener) => listener(document));
+        await sleep(400);
+        assert.equal(fake.diagnostics.has(document.uri.toString()), false);
     });
 });
 
