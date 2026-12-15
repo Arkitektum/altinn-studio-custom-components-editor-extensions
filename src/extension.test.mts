@@ -7,6 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { tmpdir } from "node:os";
 
 import { FakeDocument, Position, Range, fake } from "./vscode.fake.ts";
+import { copiedMessage } from "./presentation.ts";
 
 // The extension imports "vscode", which only exists inside the editor. Here it is the fake beside this file.
 registerHooks({
@@ -258,7 +259,7 @@ describe("diagnostics", () => {
     it("warns about unknown ids in resourceBindings only, shortly after a layout opens", async () => {
         fake.listeners.open.forEach((listener) => listener(layout));
         await sleep(400);
-        const found = fake.diagnostics.get(layout.uri.toString()) ?? [];
+        const found = (fake.diagnostics.get(layout.uri.toString()) ?? []).filter((diagnostic) => diagnostic.severity === 1);
         assert.deepEqual(
             found.map((diagnostic) => diagnostic.message.split(" ")[0]),
             ['"resource.unknown"']
@@ -272,7 +273,10 @@ describe("diagnostics", () => {
         layout.setText(layoutText.replace("resource.unknown", "resource.package.only"));
         fake.listeners.change.forEach((listener) => listener({ document: layout }));
         await sleep(400);
-        assert.deepEqual(fake.diagnostics.get(layout.uri.toString()), []);
+        assert.deepEqual(
+            (fake.diagnostics.get(layout.uri.toString()) ?? []).filter((diagnostic) => diagnostic.severity === 1),
+            []
+        );
     });
 
     it("hints at a known id without a text in one of the app's languages", async () => {
@@ -281,7 +285,9 @@ describe("diagnostics", () => {
         try {
             fake.listeners.open.forEach((listener) => listener(layout));
             await sleep(400);
-            const hints = (fake.diagnostics.get(layout.uri.toString()) ?? []).filter((diagnostic) => diagnostic.severity === 3);
+            const hints = (fake.diagnostics.get(layout.uri.toString()) ?? []).filter(
+                (diagnostic) => diagnostic.severity === 3 && diagnostic.message.includes(" has no ")
+            );
             assert.deepEqual(
                 hints.map((diagnostic) => diagnostic.message.split(" ")[0]),
                 ['"resource.local.title"', '"resource.package.empty"']
@@ -290,6 +296,16 @@ describe("diagnostics", () => {
         } finally {
             rmSync(appNn);
         }
+    });
+
+    it("hints at an app text that is the same as the package's", async () => {
+        fake.listeners.open.forEach((listener) => listener(layout));
+        await sleep(400);
+        const copies = (fake.diagnostics.get(layout.uri.toString()) ?? []).filter((diagnostic) => diagnostic.message.startsWith("The app's"));
+        assert.deepEqual(
+            copies.map((diagnostic) => [diagnostic.severity, diagnostic.message]),
+            [[3, copiedMessage("resource.package.empty", ["nb"])]]
+        );
     });
 
     it("can be switched off", async () => {

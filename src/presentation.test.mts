@@ -5,6 +5,7 @@ import {
     bindingKeyHover,
     bindingKeyMarkdown,
     completionEntry,
+    copiedMessage,
     describeSource,
     hoverMarkdown,
     inlinePreviews,
@@ -290,6 +291,20 @@ describe("untranslatedMessage", () => {
         assert.equal(
             untranslatedMessage("a.b", ["nb", "nn", "se"]),
             '"a.b" has no Bokmål, Nynorsk or se text, in the app or in the components package.'
+        );
+    });
+});
+
+describe("copiedMessage", () => {
+    it("names the languages, joined with and, in the singular or plural", () => {
+        assert.equal(
+            copiedMessage("a.b", ["nb"]),
+            `The app's Bokmål text for "a.b" is the same as the components package's, so the app's copy can be removed from its resource file.`
+        );
+        assert.match(copiedMessage("a.b", ["nb", "nn"]), /^The app's Bokmål and Nynorsk texts for "a\.b" are the same/);
+        assert.equal(
+            copiedMessage("a.b", ["nb", "nn", "en"]),
+            `The app's Bokmål, Nynorsk and English texts for "a.b" are the same as the components package's, so the app's copy can be removed from its resource files.`
         );
     });
 });

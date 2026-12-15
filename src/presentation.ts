@@ -204,9 +204,19 @@ function describeDefault(defaultId: string | null, texts: AppTexts, previewLangu
 
 /** The hint for a known id that has no text in some of the app's languages. */
 export function untranslatedMessage(id: string, languages: string[]): string {
+    return `"${id}" has no ${listLanguages(languages, "or")} text, in the app or in the components package.`;
+}
+
+/** The hint for an id whose app text is the package's, word for word, in some languages. */
+export function copiedMessage(id: string, languages: string[]): string {
+    const plural = languages.length > 1;
+    return `The app's ${listLanguages(languages, "and")} ${plural ? "texts" : "text"} for "${id}" ${plural ? "are" : "is"} the same as the components package's, so the app's copy can be removed from ${plural ? "its resource files" : "its resource file"}.`;
+}
+
+/** Language names in a sentence: `Bokmål`, `Bokmål or Nynorsk`, `Bokmål, Nynorsk or English`. */
+function listLanguages(languages: string[], conjunction: "and" | "or"): string {
     const names = languages.map(languageName);
-    const listed = names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}` : names[0];
-    return `"${id}" has no ${listed} text, in the app or in the components package.`;
+    return names.length > 1 ? `${names.slice(0, -1).join(", ")} ${conjunction} ${names[names.length - 1]}` : (names[0] ?? "");
 }
 
 /** The hover for an id neither source has, written where the components package reads it. */

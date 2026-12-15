@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { missingMessage, untranslatedMessage } from "./presentation.ts";
+import { copiedMessage, missingMessage, untranslatedMessage } from "./presentation.ts";
 import type { ResourceFile } from "./appTexts.ts";
 import { buildAppTexts } from "./appTexts.ts";
 import { layoutDiagnostics } from "./layoutDiagnostics.ts";
@@ -87,5 +87,34 @@ describe("layoutDiagnostics", () => {
 
     it("finds nothing in an empty document", () => {
         assert.deepEqual(layoutDiagnostics(undefined, texts), []);
+    });
+});
+
+describe("layoutDiagnostics on app copies of package texts", () => {
+    const copies = buildAppTexts({
+        appFiles: [
+            file("app", "nb", { "shared.same": "Lik", "shared.mixed": "Lik", "shared.empty": "", "app.own": "Egen" }),
+            file("app", "nn", { "shared.same": "Lik nn", "shared.mixed": "Annleis" })
+        ],
+        packageFiles: [
+            file("package", "nb", { "shared.same": "Lik", "shared.mixed": "Lik", "shared.empty": "" }),
+            file("package", "nn", { "shared.same": "Lik nn", "shared.mixed": "Lik nn", "shared.empty": "Tom" })
+        ]
+    });
+    const document = JSON.stringify({
+        tagName: "custom-x",
+        resourceBindings: { a: "shared.same", b: "shared.mixed", c: "shared.empty", d: "app.own" }
+    });
+    const found = layoutDiagnostics(parseJsonTree(document), copies).filter((problem) => problem.message.startsWith("The app's"));
+
+    it("hints once per id use, naming each language whose app text is the package's word for word, an empty one included", () => {
+        assert.deepEqual(
+            found.map((problem) => [problem.severity, problem.node.value, problem.message]),
+            [
+                ["hint", "shared.same", copiedMessage("shared.same", ["nb", "nn"])],
+                ["hint", "shared.mixed", copiedMessage("shared.mixed", ["nb"])],
+                ["hint", "shared.empty", copiedMessage("shared.empty", ["nb"])]
+            ]
+        );
     });
 });
