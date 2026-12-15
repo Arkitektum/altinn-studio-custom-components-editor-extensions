@@ -8,18 +8,19 @@ It needs Visual Studio 2022 17.14 or later (Visual Studio 2026 included), and No
 
 ## Contents
 
-| Path                                         | What it holds                                                                                                                                              |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AltinnCustomComponents.VisualStudio.csproj` | The project: the editor packages it compiles against, the language server files it ships under `server/`, and the step that keeps package assemblies out   |
-| `source.extension.vsixmanifest`              | The extension's id, name, version and the Visual Studio versions it installs into                                                                          |
-| `LayoutFiles.cs`                             | Which files are layouts (the server's rule), and positions between Visual Studio and the server                                                            |
-| `LayoutServer.cs`                            | Starts the server once, keeps its copy of each layout equal to the editor's, sends it requests, and writes the log                                         |
-| `LayoutQuickInfoSource.cs`                   | The hover, from the server's `altinn/textInfo`                                                                                                             |
-| `LayoutCompletionSource.cs`                  | Completion inside a string in a layout, from the server's `textDocument/completion`, with each row's details from `altinn/textInfo`                        |
-| `LayoutAnnotations.cs`                       | A layout's warnings and inline previews, asked for again from the server's `textDocument/diagnostic` and `textDocument/inlayHint` a moment after each edit |
-| `LayoutWarningTagger.cs`                     | The warning squiggles                                                                                                                                      |
-| `LayoutPreviewTagger.cs`                     | The inline previews, as grey text after each id                                                                                                            |
-| `TextElements.cs`                            | Lays out an id's texts as lines for a tooltip, since Visual Studio's tooltips cannot show Markdown                                                         |
+| Path                                         | What it holds                                                                                                                                                                            |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AltinnCustomComponents.VisualStudio.csproj` | The project: the editor packages it compiles against, the language server files it ships under `server/`, and the step that keeps package assemblies out                                 |
+| `source.extension.vsixmanifest`              | The extension's id, name, version and the Visual Studio versions it installs into                                                                                                        |
+| `LayoutFiles.cs`                             | Which files are layouts (the server's rule), and positions between Visual Studio and the server                                                                                          |
+| `LayoutServer.cs`                            | Starts the server once, keeps its copy of each layout equal to the editor's, sends it requests, and writes the log                                                                       |
+| `LayoutQuickInfoSource.cs`                   | The hover, from the server's `altinn/textInfo`                                                                                                                                           |
+| `LayoutCompletionSource.cs`                  | Completion inside a string in a layout, from the server's `textDocument/completion`, with each row's details from `altinn/textInfo`                                                      |
+| `LayoutAnnotations.cs`                       | A layout's warnings and inline previews, asked for again from the server's `textDocument/diagnostic` and `textDocument/inlayHint` a moment after each edit                               |
+| `LayoutWarningTagger.cs`                     | The warning squiggles                                                                                                                                                                    |
+| `LayoutPreviewTagger.cs`                     | The inline previews, as grey text after each id                                                                                                                                          |
+| `LayoutDefinition.cs`                        | Go to definition: F12 on a known id opens Peek, and Peek Definition (Alt+F12) shows the id's entries from the server's `textDocument/definition`. Anything else is left to Visual Studio |
+| `TextElements.cs`                            | Lays out an id's texts as lines for a tooltip, since Visual Studio's tooltips cannot show Markdown                                                                                       |
 
 Visual Studio has no settings for the extension: the inline preview shows Bokmål where the app has it, cut at 40 characters, as VS Code's defaults. Everything is tied to the JSON content type and does nothing outside `App/ui/**/layouts`. Visual Studio's own JSON hover and completion (from `layout.schema.json`) work as before, beside them.
 
@@ -59,24 +60,25 @@ For a teammate with Visual Studio. Please report the answers to each numbered qu
 5. Hover a text id in `resourceBindings`, such as `"resource.title"`. Does a tooltip show the id, then each language's text, and where each comes from? Take a screenshot.
 6. Hover an id that does not exist, such as one you make up. Does the tooltip say it is not in the app's texts or the components package?
 7. Hover a key in `resourceBindings`, such as `title`, rather than its id. Does a tooltip show the key and its component, the component's default id, and the default's texts in each language? If the key is set to that same id, does it say the line can be removed? A key that holds other keys, such as `adresse` in `custom-dispensasjon`, should list each of them on its own line.
+8. Put the caret in a text id and press F12. Does Peek open below the line, showing the id's entry in `resource.nb.json`? Is the title the file's name, and does the Promote to Document button (or Ctrl+Alt+Home) open it in a tab of its own? Press F12 on a key, such as `tagName`: does Visual Studio behave as it did before the extension? Take a screenshot of Peek.
 
 **Completion**
 
-8. Inside the quotes of a text id in `resourceBindings`, delete the id and type a few letters of a text you know, such as `tittel`. Does a list appear with texts on the left and ids on the right? Take a screenshot.
-9. Select a row. Do its details show the id's texts in every language?
-10. Choose a row. Is the id put between the quotes, replacing what you typed?
+9. Inside the quotes of a text id in `resourceBindings`, delete the id and type a few letters of a text you know, such as `tittel`. Does a list appear with texts on the left and ids on the right? Take a screenshot.
+10. Select a row. Do its details show the id's texts in every language?
+11. Choose a row. Is the id put between the quotes, replacing what you typed?
 
 **Inline preview and warnings**
 
-11. Is there grey text after each known id in the layout, showing its Bokmål text? Does it follow when you change an id to another known one?
-12. Change an id in `resourceBindings` to one that does not exist. Does it get a warning squiggle after a moment, with a tooltip saying it is not in the app's texts or the components package? Does an id that does not exist in `textResourceBindings` stay without one?
+12. Is there grey text after each known id in the layout, showing its Bokmål text? Does it follow when you change an id to another known one?
+13. Change an id in `resourceBindings` to one that does not exist. Does it get a warning squiggle after a moment, with a tooltip saying it is not in the app's texts or the components package? Does an id that does not exist in `textResourceBindings` stay without one?
 
 **Elsewhere**
 
-13. Do Visual Studio's own JSON hovers and completions still work as before, in the layout and in an ordinary JSON file such as `appsettings.json`? Nothing from this extension should appear in `appsettings.json`.
+14. Do Visual Studio's own JSON hovers and completions still work as before, in the layout and in an ordinary JSON file such as `appsettings.json`? Nothing from this extension should appear in `appsettings.json`.
 
 **If nothing appears**
 
-14. Run `node --version` in a terminal. Which version, if any?
-15. Which Visual Studio version is it (Help, About Microsoft Visual Studio)?
-16. Open `%TEMP%\altinn-custom-components-visualstudio.log` and send what it says. If there is no such file, say so: it means the extension never ran.
+15. Run `node --version` in a terminal. Which version, if any?
+16. Which Visual Studio version is it (Help, About Microsoft Visual Studio)?
+17. Open `%TEMP%\altinn-custom-components-visualstudio.log` and send what it says. If there is no such file, say so: it means the extension never ran.

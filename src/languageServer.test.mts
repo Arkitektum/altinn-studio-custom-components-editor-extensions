@@ -1,8 +1,8 @@
 import { after, before, describe, it } from "node:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 
 import { LayoutLanguageServer, offsetAt, positionAt } from "./languageServer.ts";
@@ -73,7 +73,7 @@ before(() => {
 after(() => rmSync(root, { recursive: true, force: true }));
 
 describe("initialize and shutdown", () => {
-    it("offers hover, completion, inlay hints, diagnostics and whole-document sync, and logs the client", () => {
+    it("offers hover, completion, inlay hints, go to definition, diagnostics and whole-document sync, and logs the client", () => {
         const logged: string[] = [];
         const server = new LayoutLanguageServer((line) => logged.push(line));
         const answer = request(server, "initialize", { clientInfo: { name: "Visual Studio", version: "18.0" } });
@@ -82,6 +82,7 @@ describe("initialize and shutdown", () => {
             hoverProvider: true,
             completionProvider: { triggerCharacters: ['"', "."] },
             inlayHintProvider: true,
+            definitionProvider: true,
             diagnosticProvider: { interFileDependencies: true, workspaceDiagnostics: false }
         });
         assert.deepEqual(logged, ["initialize from Visual Studio 18.0"]);
@@ -225,6 +226,54 @@ describe("completion", () => {
         const elsewhere = join(app, "ui", "form", "Settings.json");
         write(elsewhere, layoutText);
         assert.equal(complete(pathToFileURL(elsewhere).href, at(layoutText, '"resource.title"')), null);
+    });
+});
+
+describe("go to definition", () => {
+    type Location = { uri: string; range: { start: { line: number; character: number }; end: { line: number; character: number } } };
+    const definition = (server: LayoutLanguageServer, uri: string, quoted: string, text = layoutText): Location[] =>
+        request(server, "textDocument/definition", { textDocument: { uri }, position: at(text, quoted) })?.result as Location[];
+    const covered = (location: Location): string => {
+        const text = readFileSync(fileURLToPath(location.uri), "utf8");
+        return text.slice(offsetAt(text, location.range.start), offsetAt(text, location.range.end));
+    };
+
+    it("points at the id in its entry in the app's resource file, over the quoted id", () => {
+        const locations = definition(new LayoutLanguageServer(), layoutUri, '"resource.title"');
+        assert.equal(locations.length, 1);
+        assert.equal(fileURLToPath(locations[0]!.uri), appTexts);
+        assert.equal(covered(locations[0]!), '"resource.title"');
+    });
+
+    it("leads to the package's file for a language only the package has, the preview language first", () => {
+        const packageNn = join(app, "wwwroot", "altinn-studio-custom-components", "resource.nn.json");
+        const appNn = join(app, "config", "texts", "resource.nn.json");
+        write(packageNn, { language: "nn", resources: [{ id: "resource.title", value: "Pakkas tittel" }] });
+        write(appNn, { language: "nn", resources: [] });
+        try {
+            const server = new LayoutLanguageServer();
+            request(server, "initialize", { initializationOptions: { previewLanguage: "nn" } });
+            const locations = definition(server, layoutUri, '"resource.title"');
+            assert.deepEqual(
+                locations.map((location) => fileURLToPath(location.uri)),
+                [packageNn, appTexts]
+            );
+            assert.equal(covered(locations[0]!), '"resource.title"');
+        } finally {
+            rmSync(packageNn);
+            rmSync(appNn);
+        }
+    });
+
+    it("answers no locations for an unknown id, a key, or a file that is not a layout, and logs only the file name", () => {
+        const logged: string[] = [];
+        const server = new LayoutLanguageServer((line) => logged.push(line));
+        assert.deepEqual(definition(server, layoutUri, '"resource.unknown"'), []);
+        assert.deepEqual(definition(server, layoutUri, '"title": "resource.title"'), []);
+        assert.deepEqual(definition(server, pathToFileURL(appTexts).href, '"resource.title"', readFileSync(appTexts, "utf8")), []);
+        assert.deepEqual(logged.slice(0, 2), ["definition in Page.json: 0 entries", "definition in Page.json: 0 entries"]);
+        definition(server, layoutUri, '"resource.title"');
+        assert.equal(logged.at(-1), "definition in Page.json: 1 entry");
     });
 });
 
@@ -397,7 +446,7 @@ describe("log", () => {
 describe("other messages", () => {
     it("answers an unknown request with an error and ignores notifications and $/ requests", () => {
         const server = new LayoutLanguageServer();
-        assert.equal(request(server, "textDocument/definition", {})?.error?.code, -32601);
+        assert.equal(request(server, "textDocument/references", {})?.error?.code, -32601);
         assert.equal(server.handle({ jsonrpc: "2.0", method: "initialized", params: {} }), undefined);
         assert.equal(server.handle({ jsonrpc: "2.0", method: "$/cancelRequest", params: { id: 1 } }), undefined);
         assert.deepEqual(request(server, "$/someExtension"), { jsonrpc: "2.0", id: nextId - 1, result: null });

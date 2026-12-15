@@ -28,9 +28,10 @@ For a teammate with Rider. Please report the answers to each numbered question.
 3. Hover a text id in `resourceBindings`, such as `"resource.title"`. Does a hover appear with a table of languages, texts and sources? Take a screenshot.
 4. Does the table show as a table, or as text with `|` characters? Is `<br>` shown as text anywhere?
 5. Hover a key in `resourceBindings`, such as `title`, rather than its id. Does a hover show the key and its component, the component's default id, and a table of the default's texts? If the key is set to that same id, does it say the line can be removed?
-6. Do Rider's own JSON hovers and completions still work as before in the same file?
-7. Hover an id that does not exist, such as one you make up. Does a hover say it is not in the app's texts or the components package?
-8. Inside the quotes of a text id in `resourceBindings`, delete the id and type a few letters of a text you know, such as `tittel`. Does a list appear with texts, and the ids beside them? Does choosing a row put the id between the quotes? Take a screenshot.
-9. Is there an inlay hint after each known id, showing its Bokmål text? Change an id in `resourceBindings` to one that does not exist: does it get a warning, saying it is not in the app's texts or the components package?
-10. Open an ordinary JSON file outside `App/ui/**/layouts`, such as `appsettings.json`, and hover a string. Nothing from this server should appear.
-11. If nothing appears: run `node --version` in a terminal, and open the Language Servers tool window (View, Tool Windows). Is the Altinn Custom Components server listed, and is it running or stopped with an error? Copy what its log says.
+6. Ctrl+click a text id, or put the caret in it and press Ctrl+B. Does Rider open `resource.nb.json` at the id's entry? If the app has the text in more than one language, does a list let you choose the file?
+7. Do Rider's own JSON hovers and completions still work as before in the same file?
+8. Hover an id that does not exist, such as one you make up. Does a hover say it is not in the app's texts or the components package?
+9. Inside the quotes of a text id in `resourceBindings`, delete the id and type a few letters of a text you know, such as `tittel`. Does a list appear with texts, and the ids beside them? Does choosing a row put the id between the quotes? Take a screenshot.
+10. Is there an inlay hint after each known id, showing its Bokmål text? Change an id in `resourceBindings` to one that does not exist: does it get a warning, saying it is not in the app's texts or the components package?
+11. Open an ordinary JSON file outside `App/ui/**/layouts`, such as `appsettings.json`, and hover a string. Nothing from this server should appear.
+12. If nothing appears: run `node --version` in a terminal, and open the Language Servers tool window (View, Tool Windows). Is the Altinn Custom Components server listed, and is it running or stopped with an error? Copy what its log says.

@@ -136,6 +136,38 @@ export function findIdOffset(text: string, id: string): number | undefined {
     return match ? match.index + match[0].length - JSON.stringify(id).length : undefined;
 }
 
+/** Where go to definition leads for one language of an id: its resource file, that file's text, and the id's entry in it. */
+export interface DefinitionTarget {
+    path: string;
+    text: string;
+    /** The offset of the id's quoted value in `"id": "<id>"`. */
+    offset: number;
+    /** The length of that quoted value. */
+    length: number;
+}
+
+/**
+ * The entries of a known id in the resource files its texts come from, the preview language's first, then the app's
+ * language order. Each language leads to the file its text was taken from, the app's or the package's. `readText`
+ * reads a file, from the editor when it is open there.
+ */
+export function definitionTargets(
+    texts: AppTexts,
+    info: TextInfo,
+    previewLanguage: string,
+    readText: (path: string) => string | undefined
+): DefinitionTarget[] {
+    const ordered = [...info.values].sort((a, b) => Number(b.language === previewLanguage) - Number(a.language === previewLanguage));
+    return ordered.flatMap((value) => {
+        const path = texts.fileFor(value.source, value.language);
+        const text = path === undefined ? undefined : readText(path);
+        const offset = text === undefined ? undefined : findIdOffset(text, info.id);
+        return path !== undefined && text !== undefined && offset !== undefined
+            ? [{ path, text, offset, length: JSON.stringify(info.id).length }]
+            : [];
+    });
+}
+
 /** Reads `{ "resources": [{ "id", "value" }] }` per language. A later file for a language replaces an earlier one. */
 function readFiles(files: ResourceFile[], problems: FileProblem[]): Map<string, Map<string, string>> {
     const byLanguage: Map<string, Map<string, string>> = new Map();

@@ -236,6 +236,22 @@ describe("go to definition", () => {
         const locations = fake.definition[0]?.provider.provideDefinition(document, at(document, '"resource.package.only"', 3)) ?? [];
         assert.equal(locations[0]?.uri.fsPath, packageTexts);
     });
+
+    it("puts the preview language's entry first", () => {
+        const appNn = join(app, "config", "texts", "resource.nn.json");
+        write(appNn, { language: "nn", resources: [{ id: "resource.app.header", value: "Overskrift nn" }] });
+        try {
+            const paths = () =>
+                (fake.definition[0]?.provider.provideDefinition(layout, at(layout, '"resource.app.header"', 3)) ?? []).map(
+                    (location) => location.uri.fsPath
+                );
+            assert.deepEqual(paths(), [appTexts, appNn]);
+            fake.settings["altinnCustomComponents.previewLanguage"] = "nn";
+            assert.deepEqual(paths(), [appNn, appTexts]);
+        } finally {
+            rmSync(appNn);
+        }
+    });
 });
 
 describe("diagnostics", () => {

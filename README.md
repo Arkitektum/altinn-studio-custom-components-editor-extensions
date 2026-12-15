@@ -32,7 +32,7 @@ A fresh clone has neither `node_modules` nor `wwwroot` until it is built, so onl
 
 ## Visual Studio and Rider (proof of concept)
 
-The same texts are in Visual Studio and JetBrains Rider, through a language server ([`src/server.ts`](src/server.ts)) that gives hover, completion, inline previews and warnings, from the same code as here. Rider starts it through LSP4IJ. Visual Studio does not run language servers for its own JSON type, so its extension starts the server itself and adds the four through Visual Studio's editor API. Both are attached to each release beside the VS Code extension. Setup and a test sheet for each are in [`visualstudio/README.md`](visualstudio/README.md) and [`rider/README.md`](rider/README.md).
+The same texts are in Visual Studio and JetBrains Rider, through a language server ([`src/server.ts`](src/server.ts)) that gives hover, completion, go to definition, inline previews and warnings, from the same code as here. Rider starts it through LSP4IJ. Visual Studio does not run language servers for its own JSON type, so its extension starts the server itself and adds them through Visual Studio's editor API. There, go to definition opens the resource file in Peek, from where it can be promoted to a tab of its own. Both are attached to each release beside the VS Code extension. Setup and a test sheet for each are in [`visualstudio/README.md`](visualstudio/README.md) and [`rider/README.md`](rider/README.md).
 
 ## Installation
 

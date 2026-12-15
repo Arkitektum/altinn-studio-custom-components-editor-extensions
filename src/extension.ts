@@ -6,7 +6,7 @@ import { bindingKeyHover, bindingKeyMarkdown, completionEntry, hoverMarkdown, in
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
 import type { AppTexts } from "./appTexts.ts";
 import { TextStore } from "./textStore.ts";
-import { findIdOffset } from "./appTexts.ts";
+import { definitionTargets } from "./appTexts.ts";
 import { parseJsonTree } from "./jsonTree.ts";
 
 /** Layout pages, in apps with layout sets (`App/ui/<set>/layouts`) and without (`App/ui/layouts`). */
@@ -172,16 +172,9 @@ export function activate(context: vscode.ExtensionContext): void {
                 if (!found || !node || !info) {
                     return undefined;
                 }
-                const language = config().get("previewLanguage", "nb");
-                const ordered = [...info.values].sort((a, b) => Number(b.language === language) - Number(a.language === language));
-                return ordered.flatMap((value) => {
-                    const path = found.texts.fileFor(value.source, value.language);
-                    const text = path ? store.readText(path) : undefined;
-                    const offset = text !== undefined ? findIdOffset(text, node.value) : undefined;
-                    return path && text !== undefined && offset !== undefined
-                        ? [new vscode.Location(vscode.Uri.file(path), positionIn(text, offset))]
-                        : [];
-                });
+                return definitionTargets(found.texts, info, config().get("previewLanguage", "nb"), (path) => store.readText(path)).map(
+                    (target) => new vscode.Location(vscode.Uri.file(target.path), positionIn(target.text, target.offset))
+                );
             }
         }),
 

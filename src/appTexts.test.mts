@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { buildAppTexts, findIdOffset, previewValue, sortLanguages } from "./appTexts.ts";
+import { buildAppTexts, definitionTargets, findIdOffset, previewValue, sortLanguages } from "./appTexts.ts";
 import type { ResourceFile } from "./appTexts.ts";
 
 function file(origin: string, language: string, resources: Record<string, string>): ResourceFile {
@@ -136,5 +136,41 @@ describe("findIdOffset", () => {
         const text = JSON.stringify({ resources: [{ id: "x.ab", value: "a.b" }] });
         assert.equal(findIdOffset(text, "a.b"), undefined);
         assert.equal(findIdOffset(text, "x.a"), undefined);
+    });
+});
+
+describe("definitionTargets", () => {
+    const files = [file("app", "nb", { "resource.shared": "Appens" }), file("package", "nn", { "resource.shared": "Pakka" })];
+    const texts = buildAppTexts({
+        appFiles: [files[0]!, { language: "nn", path: "/app/resource.nn.json", text: JSON.stringify({ language: "nn", resources: [] }) }],
+        packageFiles: [files[1]!]
+    });
+    const read = (path: string): string | undefined => files.find((candidate) => candidate.path === path)?.text;
+
+    it("leads to each language's file, the preview language first, at the quoted id", () => {
+        const targets = definitionTargets(texts, texts.get("resource.shared")!, "nn", read);
+        assert.deepEqual(
+            targets.map((target) => target.path),
+            ["/package/resource.nn.json", "/app/resource.nb.json"]
+        );
+        for (const target of targets) {
+            assert.equal(target.text.slice(target.offset, target.offset + target.length), '"resource.shared"');
+        }
+        assert.deepEqual(
+            definitionTargets(texts, texts.get("resource.shared")!, "nb", read).map((target) => target.path),
+            ["/app/resource.nb.json", "/package/resource.nn.json"]
+        );
+    });
+
+    it("leaves out a file that cannot be read or no longer holds the id", () => {
+        const info = texts.get("resource.shared")!;
+        assert.deepEqual(
+            definitionTargets(texts, info, "nb", (path) => (path.startsWith("/app/") ? undefined : read(path))).map((target) => target.path),
+            ["/package/resource.nn.json"]
+        );
+        assert.deepEqual(
+            definitionTargets(texts, info, "nb", () => "{}"),
+            []
+        );
     });
 });

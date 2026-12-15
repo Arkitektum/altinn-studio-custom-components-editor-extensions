@@ -1,5 +1,5 @@
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { basename } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import type { AppTexts, TextInfo } from "./appTexts.ts";
 import { TEXT_ID_PATTERN, findMissingReferences, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
@@ -11,14 +11,15 @@ import { ERROR_CODES } from "./jsonRpc.ts";
 import type { JsonRpcMessage } from "./jsonRpc.ts";
 import type { JsonString } from "./jsonTree.ts";
 import { TextStore } from "./textStore.ts";
+import { definitionTargets } from "./appTexts.ts";
 import { isLayoutPath } from "./textStore.ts";
 import { parseJsonTree } from "./jsonTree.ts";
 
 /**
  * The language server for editors other than VS Code: Visual Studio and JetBrains Rider. It answers hover, completion,
- * inline previews (inlay hints) and warnings (pulled diagnostics) for text ids in layout files, from the same modules
- * the VS Code extension uses. Visual Studio cannot show
- * Markdown in its tooltips, so it asks `altinn/textInfo` for the same texts as plain rows instead.
+ * go to definition, inline previews (inlay hints) and warnings (pulled diagnostics) for text ids in layout files, from
+ * the same modules the VS Code extension uses. Visual Studio cannot show Markdown in its tooltips, so it asks
+ * `altinn/textInfo` for the same texts as plain rows instead.
  *
  * Editors that cannot limit a server to a path, such as Rider through LSP4IJ, send it every JSON file, so the server
  * answers nothing for a file outside `App/ui/.../layouts`.
@@ -120,6 +121,7 @@ export class LayoutLanguageServer {
                         hoverProvider: true,
                         completionProvider: { triggerCharacters: ['"', "."] },
                         inlayHintProvider: true,
+                        definitionProvider: true,
                         // A layout's warnings change when its app's resource files do.
                         diagnosticProvider: { interFileDependencies: true, workspaceDiagnostics: false }
                     },
@@ -163,6 +165,12 @@ export class LayoutLanguageServer {
                 const uri = (params.textDocument as { uri: string }).uri;
                 const result = this.completion(uri, params.position as Position);
                 this.log(`completion in ${fileName(uri)}: ${result ? `${result.items.length} ids` : "not in a text id"}`);
+                return result;
+            }
+            case "textDocument/definition": {
+                const uri = (params.textDocument as { uri: string }).uri;
+                const result = this.definition(uri, params.position as Position);
+                this.log(`definition in ${fileName(uri)}: ${result.length} ${result.length === 1 ? "entry" : "entries"}`);
                 return result;
             }
             case "textDocument/inlayHint":
@@ -253,6 +261,21 @@ export class LayoutLanguageServer {
         return found.info
             ? { id: found.info.id, range: found.range, rows: textRows(found.info, found.texts.packageVersion) }
             : { id: found.node.value, range: found.range, rows: [], message: missingMessage(found.node.value) };
+    }
+
+    /**
+     * The entries of the known id at a position in the resource files its texts come from, the preview language's
+     * first. Each location covers the id's quoted value in `"id": "<id>"`.
+     */
+    private definition(uri: string, position: Position): { uri: string; range: Range }[] {
+        const found = this.lookup(uri, position);
+        if (!found?.info) {
+            return [];
+        }
+        return definitionTargets(found.texts, found.info, this.previewLanguage, (path) => this.store.readText(path)).map((target) => ({
+            uri: pathToFileURL(target.path).href,
+            range: { start: positionAt(target.text, target.offset), end: positionAt(target.text, target.offset + target.length) }
+        }));
     }
 
     /** The text after each known id in the range, in the preview language, with the hover's table as its tooltip. */
