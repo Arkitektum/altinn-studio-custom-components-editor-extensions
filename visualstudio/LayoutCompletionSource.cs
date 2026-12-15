@@ -15,7 +15,8 @@ using Newtonsoft.Json.Linq;
 
 /// <summary>
 /// Completion of text ids in a layout. Each row leads with the id's text and has the id beside it, as in VS Code, and
-/// choosing it puts the id between the quotes. The selected row's details show the id's texts in every language.
+/// choosing it puts the id between the quotes. The selected row's details show the id's texts in every language. Inside
+/// `dataModelBindings` the rows are the data model's paths instead, with each path's type beside it.
 /// </summary>
 [Export(typeof(IAsyncCompletionSourceProvider))]
 [Name("Altinn Custom Components text ids")]
@@ -112,7 +113,7 @@ internal sealed class LayoutCompletionSource : IAsyncCompletionSource
                 source: this,
                 icon: null!,
                 filters: ImmutableArray<CompletionFilter>.Empty,
-                suffix: id,
+                suffix: (string?)item["labelDetails"]?["description"] ?? id,
                 insertText: id,
                 sortText: (string?)item["sortText"] ?? id,
                 filterText: (string?)item["filterText"] ?? id,

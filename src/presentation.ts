@@ -1,5 +1,6 @@
 import type { AppTexts, TextInfo, TextValue } from "./appTexts.ts";
 import type { BindingKey, BindingKeyInfo } from "./bindingKeys.ts";
+import type { DataBinding, ModelPath } from "./dataModels.ts";
 import type { TextReference } from "./textReferences.ts";
 import { previewValue } from "./appTexts.ts";
 
@@ -97,6 +98,31 @@ export function completionEntry(texts: AppTexts, id: string, previewLanguage: st
         ...(value ? { detail: `${languageName(value.language)}: ${describeSource(value, texts.packageVersion)}` } : {}),
         ...(info ? { info } : {})
     };
+}
+
+/** A completion row inside `dataModelBindings`: a path with its type, or a data type the app has a model for. */
+export interface BindingEntry {
+    label: string;
+    description: string;
+    /** Keeps the model's own order, so a section's fields stay together under it. */
+    sortText: string;
+}
+
+/**
+ * The rows for a string in `dataModelBindings`: the app's data types in an object binding's `dataType`, otherwise every
+ * path of the model the binding uses. Empty when the model is not found.
+ */
+export function bindingEntries(
+    binding: DataBinding,
+    model: { dataType: string; paths: ModelPath[] } | undefined,
+    dataTypes: string[]
+): BindingEntry[] {
+    const rows =
+        binding.kind === "dataType"
+            ? dataTypes.map((dataType) => ({ label: dataType, description: "data model" }))
+            : (model?.paths ?? []).map((path) => ({ label: path.path, description: path.type }));
+    const width = String(rows.length).length;
+    return rows.map((row, index) => ({ ...row, sortText: String(index).padStart(width, "0") }));
 }
 
 /** The text shown after an id in a layout, in one language, and the tooltip that shows all of them. */

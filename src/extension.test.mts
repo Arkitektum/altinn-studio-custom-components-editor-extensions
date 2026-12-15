@@ -169,6 +169,42 @@ describe("completion", () => {
     });
 });
 
+describe("completion in dataModelBindings", () => {
+    it("lists the model's paths as fields with their types, keeping the model's order", () => {
+        write(join(app, "ui", "layout-sets.json"), { sets: [{ id: "form", dataType: "Main" }] });
+        write(join(app, "models", "Main.schema.json"), {
+            properties: { b: { type: "string" }, a: { type: "array", items: { properties: { c: {} } } } }
+        });
+        try {
+            const text = JSON.stringify({ tagName: "custom-x", dataModelBindings: { simpleBinding: "x" } });
+            const document = new FakeDocument(layoutPath, text);
+            const items = fake.completion[0]?.provider.provideCompletionItems(document, at(document, '"x"')) ?? [];
+            assert.deepEqual(
+                items.map((item) => [item.label, item.kind, item.sortText]),
+                [
+                    [{ label: "b", description: "string" }, 4, "0"],
+                    [{ label: "a", description: "list of object" }, 4, "1"],
+                    [{ label: "a.c", description: "value" }, 4, "2"]
+                ]
+            );
+            const range = items[0]?.range as Range;
+            assert.equal(text.slice(document.offsetAt(range.start), document.offsetAt(range.end)), "x");
+
+            write(join(app, "models", "Other.schema.json"), { properties: { other: { type: "number" } } });
+            const objectText = JSON.stringify({ tagName: "custom-x", dataModelBindings: { data: { dataType: "Other", field: "y" } } });
+            const objectDocument = new FakeDocument(join(app, "ui", "form", "layouts", "Object.json"), objectText);
+            const fields = fake.completion[0]?.provider.provideCompletionItems(objectDocument, at(objectDocument, '"y"')) ?? [];
+            assert.deepEqual(
+                fields.map((item) => item.label),
+                [{ label: "other", description: "number" }]
+            );
+        } finally {
+            rmSync(join(app, "ui", "layout-sets.json"));
+            rmSync(join(app, "models"), { recursive: true });
+        }
+    });
+});
+
 describe("hover", () => {
     it("shows every language with its source for a known id", () => {
         const hover = fake.hover[0]?.provider.provideHover(layout, at(layout, '"resource.package.empty"', 5));

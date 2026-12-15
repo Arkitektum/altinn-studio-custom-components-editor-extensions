@@ -2,11 +2,20 @@ import * as vscode from "vscode";
 
 import type { JsonNode, JsonString } from "./jsonTree.ts";
 import { TEXT_ID_PATTERN, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
-import { bindingKeyHover, bindingKeyMarkdown, completionEntry, hoverMarkdown, inlinePreviews, missingMessage } from "./presentation.ts";
+import {
+    bindingEntries,
+    bindingKeyHover,
+    bindingKeyMarkdown,
+    completionEntry,
+    hoverMarkdown,
+    inlinePreviews,
+    missingMessage
+} from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
 import type { AppTexts } from "./appTexts.ts";
 import { TextStore } from "./textStore.ts";
 import { definitionTargets } from "./appTexts.ts";
+import { findDataBindingAt } from "./dataModels.ts";
 import { layoutDiagnostics } from "./layoutDiagnostics.ts";
 import { parseJsonTree } from "./jsonTree.ts";
 
@@ -88,6 +97,20 @@ export function activate(context: vscode.ExtensionContext): void {
             LAYOUT_SELECTOR,
             {
                 provideCompletionItems(document, position) {
+                    const binding = findDataBindingAt(trees.get(document), document.offsetAt(position));
+                    if (binding) {
+                        const path = document.uri.fsPath;
+                        const range = contentRange(document, binding.node);
+                        return bindingEntries(binding, store.modelFor(path, binding.dataType), store.modelDataTypes(path)).map((entry) => {
+                            const item = new vscode.CompletionItem(
+                                { label: entry.label, description: entry.description },
+                                vscode.CompletionItemKind.Field
+                            );
+                            item.sortText = entry.sortText;
+                            item.range = range;
+                            return item;
+                        });
+                    }
                     const texts = textsFor(document);
                     const reference = findReferenceAt(trees.get(document), document.offsetAt(position));
                     if (!texts || !reference) {

@@ -277,6 +277,51 @@ describe("go to definition", () => {
     });
 });
 
+describe("completion in dataModelBindings", () => {
+    it("lists the layout set's model paths with their types, replacing what is between the quotes", () => {
+        write(join(app, "ui", "layout-sets.json"), { sets: [{ id: "form", dataType: "Main" }] });
+        write(join(app, "models", "Main.schema.json"), { properties: { skjema: { properties: { navn: { type: "string" } } } } });
+        write(join(app, "models", "Other.schema.json"), {});
+        try {
+            const text = JSON.stringify({ tagName: "custom-x", dataModelBindings: { simpleBinding: "skj", data: { dataType: "Ot" } } });
+            const uri = pathToFileURL(join(app, "ui", "form", "layouts", "Bound.json")).href;
+            const logged: string[] = [];
+            const server = new LayoutLanguageServer((line) => logged.push(line));
+            server.handle({ jsonrpc: "2.0", method: "textDocument/didOpen", params: { textDocument: { uri, text, version: 1 } } });
+            type Item = {
+                label: string;
+                labelDetails: { description: string };
+                kind: number;
+                sortText: string;
+                filterText: string;
+                textEdit: { range: { start: never; end: never }; newText: string };
+            };
+            const complete = (quoted: string) =>
+                (request(server, "textDocument/completion", { textDocument: { uri }, position: at(text, quoted) })?.result as { items: Item[] })
+                    .items;
+
+            const paths = complete('"skj"');
+            assert.deepEqual(
+                paths.map((item) => [item.label, item.labelDetails.description, item.kind, item.sortText, item.filterText, item.textEdit.newText]),
+                [
+                    ["skjema", "object", 5, "0", "skjema", "skjema"],
+                    ["skjema.navn", "string", 5, "1", "skjema.navn", "skjema.navn"]
+                ]
+            );
+            const { start, end } = paths[0]!.textEdit.range;
+            assert.equal(text.slice(offsetAt(text, start), offsetAt(text, end)), "skj");
+            assert.deepEqual(
+                complete('"Ot"').map((item) => item.label),
+                ["Main", "Other"]
+            );
+            assert.equal(logged.at(-1), "completion in Bound.json: 2 rows");
+        } finally {
+            rmSync(join(app, "ui", "layout-sets.json"));
+            rmSync(join(app, "models"), { recursive: true });
+        }
+    });
+});
+
 describe("inlay hints", () => {
     interface Hint {
         position: { line: number; character: number };

@@ -3,7 +3,16 @@ import { basename } from "node:path";
 
 import type { AppTexts, TextInfo } from "./appTexts.ts";
 import { TEXT_ID_PATTERN, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
-import { bindingKeyHover, bindingKeyMarkdown, completionEntry, hoverMarkdown, inlinePreviews, missingMessage, textRows } from "./presentation.ts";
+import {
+    bindingEntries,
+    bindingKeyHover,
+    bindingKeyMarkdown,
+    completionEntry,
+    hoverMarkdown,
+    inlinePreviews,
+    missingMessage,
+    textRows
+} from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
 import type { BindingDefaults } from "./bindingKeys.ts";
 import type { BindingKeyHover } from "./presentation.ts";
@@ -12,6 +21,7 @@ import type { JsonRpcMessage } from "./jsonRpc.ts";
 import type { JsonString } from "./jsonTree.ts";
 import { TextStore } from "./textStore.ts";
 import { definitionTargets } from "./appTexts.ts";
+import { findDataBindingAt } from "./dataModels.ts";
 import { isLayoutPath } from "./textStore.ts";
 import { layoutDiagnostics } from "./layoutDiagnostics.ts";
 import { parseJsonTree } from "./jsonTree.ts";
@@ -165,7 +175,7 @@ export class LayoutLanguageServer {
             case "textDocument/completion": {
                 const uri = (params.textDocument as { uri: string }).uri;
                 const result = this.completion(uri, params.position as Position);
-                this.log(`completion in ${fileName(uri)}: ${result ? `${result.items.length} ids` : "not in a text id"}`);
+                this.log(`completion in ${fileName(uri)}: ${result ? `${result.items.length} rows` : "not in a text id or binding"}`);
                 return result;
             }
             case "textDocument/definition": {
@@ -210,6 +220,36 @@ export class LayoutLanguageServer {
      * the id beside it, and choosing it replaces what is between the quotes with the id.
      */
     private completion(uri: string, position: Position): { isIncomplete: false; items: unknown[] } | null {
+        return this.bindingCompletion(uri, position) ?? this.idCompletion(uri, position);
+    }
+
+    /** Inside `dataModelBindings`: the model's paths with their types, or the app's data types in an object binding's `dataType`. */
+    private bindingCompletion(uri: string, position: Position): { isIncomplete: false; items: unknown[] } | null {
+        const path = toPath(uri);
+        const layout = this.layout(uri);
+        const binding = layout ? findDataBindingAt(parseJsonTree(layout.text), offsetAt(layout.text, position)) : undefined;
+        if (!path || !layout || !binding) {
+            return null;
+        }
+        const { node } = binding;
+        const end = node.closed ? node.offset + node.length - 1 : node.offset + node.length;
+        const range = { start: positionAt(layout.text, node.offset + 1), end: positionAt(layout.text, end) };
+        const entries = bindingEntries(binding, this.store.modelFor(path, binding.dataType), this.store.modelDataTypes(path));
+        return {
+            isIncomplete: false,
+            items: entries.map((entry) => ({
+                label: entry.label,
+                labelDetails: { description: entry.description },
+                kind: 5,
+                sortText: entry.sortText,
+                filterText: entry.label,
+                textEdit: { range, newText: entry.label }
+            }))
+        };
+    }
+
+    /** Text ids inside a text id's string. */
+    private idCompletion(uri: string, position: Position): { isIncomplete: false; items: unknown[] } | null {
         const layout = this.layout(uri);
         const reference = layout ? findReferenceAt(parseJsonTree(layout.text), offsetAt(layout.text, position)) : undefined;
         if (!layout || !reference) {

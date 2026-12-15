@@ -3,7 +3,9 @@ import { join, parse, sep } from "node:path";
 
 import type { AppTexts, ResourceFile } from "./appTexts.ts";
 import { RESOURCE_FILE_PATTERN, buildAppTexts } from "./appTexts.ts";
+import { layoutDataType, modelPaths, parseModel } from "./dataModels.ts";
 import type { BindingDefaults } from "./bindingKeys.ts";
+import type { ModelPath } from "./dataModels.ts";
 import { parseBindingDefaults } from "./bindingKeys.ts";
 
 /** The text of a file open in the editor, which may hold changes not saved yet, and a number that changes with it. */
@@ -89,6 +91,8 @@ export interface LayoutTexts {
 export class TextStore {
     private readonly options: TextStoreOptions;
     private readonly cache: Map<string, { signature: string; result: LayoutTexts }> = new Map();
+    /** The paths of each data model read, with the stamp of the file they were read from. */
+    private readonly models: Map<string, { stamp: string; paths: ModelPath[] }> = new Map();
     /** The last text of each file that parsed as JSON, used while a file is invalid in the middle of an edit. */
     private readonly lastValid: Map<string, string> = new Map();
 
@@ -127,6 +131,57 @@ export class TextStore {
         };
         this.cache.set(appFolder, { signature, result });
         return result;
+    }
+
+    /**
+     * The paths of the data model a layout's bindings name: the model of `dataType` when an object binding names one,
+     * otherwise the layout's own data type. Undefined when the data type or its `App/models/<dataType>.schema.json` is
+     * not found.
+     */
+    modelFor(layoutPath: string, dataType?: string): { dataType: string; paths: ModelPath[] } | undefined {
+        const appFolder = findAppFolder(layoutPath);
+        if (!appFolder) {
+            return undefined;
+        }
+        const type =
+            dataType ??
+            layoutDataType(
+                layoutSetOf(layoutPath, appFolder),
+                this.readText(join(appFolder, "ui", "layout-sets.json")),
+                this.readText(join(appFolder, "config", "applicationmetadata.json"))
+            );
+        // A data type from a layout is part of a file name, so it may not lead out of the models folder.
+        if (!type || !SAFE_DATA_TYPE.test(type)) {
+            return undefined;
+        }
+        const path = join(appFolder, "models", `${type}.schema.json`);
+        const stamp = this.fileStamp(path);
+        if (stamp === "missing") {
+            return undefined;
+        }
+        const cached = this.models.get(path);
+        if (cached?.stamp === stamp) {
+            return { dataType: type, paths: cached.paths };
+        }
+        const paths = modelPaths(parseModel(this.readText(path)));
+        this.models.set(path, { stamp, paths });
+        return { dataType: type, paths };
+    }
+
+    /** The data types the app of a layout has a model for, from the `*.schema.json` files in `App/models`. */
+    modelDataTypes(layoutPath: string): string[] {
+        const appFolder = findAppFolder(layoutPath);
+        if (!appFolder) {
+            return [];
+        }
+        try {
+            return readdirSync(join(appFolder, "models"))
+                .filter((name) => name.endsWith(MODEL_SUFFIX))
+                .map((name) => name.slice(0, -MODEL_SUFFIX.length))
+                .sort();
+        } catch {
+            return [];
+        }
     }
 
     /** The current text of a file, from the editor when it is open there. */
@@ -177,6 +232,16 @@ export class TextStore {
             return "missing";
         }
     }
+}
+
+const MODEL_SUFFIX = ".schema.json";
+/** A data type id: letters, digits, `_`, `-` and `.`, never a path. */
+const SAFE_DATA_TYPE = /^(?!\.\.?$)[A-Za-z0-9_.-]+$/;
+
+/** The layout set of a layout, the folder in `App/ui/<set>/layouts`, or undefined for `App/ui/layouts`. */
+function layoutSetOf(layoutPath: string, appFolder: string): string | undefined {
+    const segments = layoutPath.slice(appFolder.length).split(/[\\/]/).filter(Boolean);
+    return segments.length === 4 && segments[0] === "ui" && segments[2] === "layouts" ? segments[1] : undefined;
 }
 
 function listResourceFiles(folder: string): string[] {

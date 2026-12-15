@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+    bindingEntries,
     bindingKeyHover,
     bindingKeyMarkdown,
     completionEntry,
@@ -306,5 +307,24 @@ describe("copiedMessage", () => {
             copiedMessage("a.b", ["nb", "nn", "en"]),
             `The app's Bokmål, Nynorsk and English texts for "a.b" are the same as the components package's, so the app's copy can be removed from its resource files.`
         );
+    });
+});
+
+describe("bindingEntries", () => {
+    const node = { type: "string" as const, offset: 0, length: 2, value: "", closed: true };
+    const model = { dataType: "Main", paths: Array.from({ length: 11 }, (_, index) => ({ path: `p${index}`, type: "string" })) };
+
+    it("lists the model's paths with their types, keeping the model's order", () => {
+        const rows = bindingEntries({ node, kind: "field" }, model, ["Main"]);
+        assert.deepEqual(rows[0], { label: "p0", description: "string", sortText: "00" });
+        assert.equal(rows[10]?.sortText, "10");
+        assert.deepEqual(bindingEntries({ node, kind: "field" }, undefined, ["Main"]), []);
+    });
+
+    it("lists the app's data types inside an object binding's dataType", () => {
+        assert.deepEqual(bindingEntries({ node, kind: "dataType" }, model, ["Main", "Other"]), [
+            { label: "Main", description: "data model", sortText: "0" },
+            { label: "Other", description: "data model", sortText: "1" }
+        ]);
     });
 });

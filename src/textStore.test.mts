@@ -150,6 +150,45 @@ describe("TextStore", () => {
         assert.equal(store.forLayout(layout)?.bindingDefaults, undefined);
     });
 
+    it("reads the layout set's data model, an object binding's own, and again after it changes", () => {
+        const { app } = makeApp("models");
+        const layout = write(join(app, "ui", "form", "layouts", "Page.json"), { data: { layout: [] } });
+        write(join(app, "ui", "layout-sets.json"), { sets: [{ id: "form", dataType: "Main" }] });
+        write(join(app, "models", "Other.schema.json"), { properties: { b: { type: "number" } } });
+        const main = write(join(app, "models", "Main.schema.json"), { properties: { a: { type: "string" } } });
+        write(join(app, "models", "Beta.schema.json"), {});
+        write(join(app, "models", "Main.xsd"), "<xs:schema/>");
+        const store = new TextStore();
+
+        assert.deepEqual(store.modelFor(layout), { dataType: "Main", paths: [{ path: "a", type: "string" }] });
+        assert.equal(store.modelFor(layout)?.paths, store.modelFor(layout)?.paths, "an unchanged model should be answered from the cache");
+        assert.deepEqual(store.modelFor(layout, "Other")?.paths, [{ path: "b", type: "number" }]);
+        assert.deepEqual(store.modelDataTypes(layout), ["Beta", "Main", "Other"]);
+
+        write(main, { properties: { c: { type: "boolean" } } });
+        utimesSync(main, new Date(), new Date(Date.now() + 5000));
+        assert.deepEqual(store.modelFor(layout)?.paths, [{ path: "c", type: "boolean" }]);
+    });
+
+    it("uses applicationmetadata.json without layout sets, and finds no model that is missing or outside App/models", () => {
+        const { app, layout } = makeApp("models-plain");
+        const flat = write(join(app, "ui", "layouts", "Page.json"), { data: { layout: [] } });
+        write(join(app, "config", "applicationmetadata.json"), { dataTypes: [{ id: "Main", appLogic: { classRef: "Altinn.App.Models.Main" } }] });
+        write(join(app, "models", "Main.schema.json"), { properties: { a: { type: "string" } } });
+        write(join(app, "secret.schema.json"), { properties: { leaked: { type: "string" } } });
+        const store = new TextStore();
+
+        assert.equal(store.modelFor(flat)?.dataType, "Main");
+        assert.equal(store.modelFor(layout), undefined, "the form set is not in a layout-sets.json");
+        assert.equal(store.modelFor(flat, "Missing"), undefined);
+        for (const dataType of ["../secret", "..", ".", "a/b", "a\\b"]) {
+            assert.equal(store.modelFor(flat, dataType), undefined, dataType);
+        }
+        assert.equal(store.modelFor(join(root, "elsewhere", "Page.json")), undefined);
+        assert.deepEqual(store.modelDataTypes(join(root, "elsewhere", "Page.json")), []);
+        assert.deepEqual(new TextStore().modelDataTypes(makeApp("no-models").layout), []);
+    });
+
     it("keeps the last valid texts of a file while it is invalid in the middle of an edit", () => {
         const { app, layout } = makeApp("invalid");
         const path = write(join(app, "config", "texts", "resource.nb.json"), resources("nb", { "a.b": "Valid" }));

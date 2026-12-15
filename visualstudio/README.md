@@ -15,7 +15,7 @@ It needs Visual Studio 2022 17.14 or later (Visual Studio 2026 included), and No
 | `LayoutFiles.cs`                             | Which files are layouts (the server's rule), and positions between Visual Studio and the server                                                                                          |
 | `LayoutServer.cs`                            | Starts the server once, keeps its copy of each layout equal to the editor's, sends it requests, and writes the log                                                                       |
 | `LayoutQuickInfoSource.cs`                   | The hover, from the server's `altinn/textInfo`                                                                                                                                           |
-| `LayoutCompletionSource.cs`                  | Completion inside a string in a layout, from the server's `textDocument/completion`, with each row's details from `altinn/textInfo`                                                      |
+| `LayoutCompletionSource.cs`                  | Completion inside a string in a layout, from the server's `textDocument/completion`: text ids with each row's details from `altinn/textInfo`, and data model paths with their types      |
 | `LayoutAnnotations.cs`                       | A layout's warnings and inline previews, asked for again from the server's `textDocument/diagnostic` and `textDocument/inlayHint` a moment after each edit                               |
 | `LayoutWarningTagger.cs`                     | The warning squiggles, and grey dots for hints                                                                                                                                           |
 | `LayoutPreviewTagger.cs`                     | The inline previews, as grey text after each id                                                                                                                                          |
@@ -67,20 +67,21 @@ For a teammate with Visual Studio. Please report the answers to each numbered qu
 9. Inside the quotes of a text id in `resourceBindings`, delete the id and type a few letters of a text you know, such as `tittel`. Does a list appear with texts on the left and ids on the right? Take a screenshot.
 10. Select a row. Do its details show the id's texts in every language?
 11. Choose a row. Is the id put between the quotes, replacing what you typed?
+12. In `dataModelBindings`, put the caret inside a binding's quotes, such as `"simpleBinding": ""`, and press Ctrl+Space. Does a list of the data model's paths appear, with each path's type on the right? Does choosing one put it between the quotes? Take a screenshot.
 
 **Inline preview and warnings**
 
-12. Is there grey text after each known id in the layout, showing its Bokmål text? Does it follow when you change an id to another known one?
-13. Change an id in `resourceBindings` to one that does not exist. Does it get a warning squiggle after a moment, with a tooltip saying it is not in the app's texts or the components package? Does an id that does not exist in `textResourceBindings` stay without one?
-14. Add an empty `resource.nn.json` to `App/config/texts` (`{ "language": "nn", "resources": [] }`), if the app has none, and give an app text in `resource.nb.json` an id the layout uses. Do grey dots appear under that id after a moment, with a tooltip saying it has no Nynorsk text? Ids from the package should get none. Remove the file again afterwards.
-15. Copy a package text into the app: add an entry to `App/config/texts/resource.nb.json` with the same id and exactly the same text as the package has. Do grey dots appear under that id in the layout, with a tooltip saying the app's copy can be removed? Remove the entry again afterwards.
+13. Is there grey text after each known id in the layout, showing its Bokmål text? Does it follow when you change an id to another known one?
+14. Change an id in `resourceBindings` to one that does not exist. Does it get a warning squiggle after a moment, with a tooltip saying it is not in the app's texts or the components package? Does an id that does not exist in `textResourceBindings` stay without one?
+15. Add an empty `resource.nn.json` to `App/config/texts` (`{ "language": "nn", "resources": [] }`), if the app has none, and give an app text in `resource.nb.json` an id the layout uses. Do grey dots appear under that id after a moment, with a tooltip saying it has no Nynorsk text? Ids from the package should get none. Remove the file again afterwards.
+16. Copy a package text into the app: add an entry to `App/config/texts/resource.nb.json` with the same id and exactly the same text as the package has. Do grey dots appear under that id in the layout, with a tooltip saying the app's copy can be removed? Remove the entry again afterwards.
 
 **Elsewhere**
 
-16. Do Visual Studio's own JSON hovers and completions still work as before, in the layout and in an ordinary JSON file such as `appsettings.json`? Nothing from this extension should appear in `appsettings.json`.
+17. Do Visual Studio's own JSON hovers and completions still work as before, in the layout and in an ordinary JSON file such as `appsettings.json`? Nothing from this extension should appear in `appsettings.json`.
 
 **If nothing appears**
 
-17. Run `node --version` in a terminal. Which version, if any?
-18. Which Visual Studio version is it (Help, About Microsoft Visual Studio)?
-19. Open `%TEMP%\altinn-custom-components-visualstudio.log` and send what it says. If there is no such file, say so: it means the extension never ran.
+18. Run `node --version` in a terminal. Which version, if any?
+19. Which Visual Studio version is it (Help, About Microsoft Visual Studio)?
+20. Open `%TEMP%\altinn-custom-components-visualstudio.log` and send what it says. If there is no such file, say so: it means the extension never ran.
