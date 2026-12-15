@@ -14,6 +14,7 @@ import {
     textRows
 } from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
+import { planRename, renameRefusal } from "./rename.ts";
 import type { BindingDefaults } from "./bindingKeys.ts";
 import type { BindingKeyHover } from "./presentation.ts";
 import { ERROR_CODES } from "./jsonRpc.ts";
@@ -133,6 +134,7 @@ export class LayoutLanguageServer {
                         completionProvider: { triggerCharacters: ['"', "."] },
                         inlayHintProvider: true,
                         definitionProvider: true,
+                        renameProvider: { prepareProvider: true },
                         // A layout's warnings change when its app's resource files do.
                         diagnosticProvider: { interFileDependencies: true, workspaceDiagnostics: false }
                     },
@@ -182,6 +184,14 @@ export class LayoutLanguageServer {
                 const uri = (params.textDocument as { uri: string }).uri;
                 const result = this.definition(uri, params.position as Position);
                 this.log(`definition in ${fileName(uri)}: ${result.length} ${result.length === 1 ? "entry" : "entries"}`);
+                return result;
+            }
+            case "textDocument/prepareRename":
+                return this.prepareRename((params.textDocument as { uri: string }).uri, params.position as Position);
+            case "textDocument/rename": {
+                const uri = (params.textDocument as { uri: string }).uri;
+                const result = this.rename(uri, params.position as Position, String(params.newName));
+                this.log(`rename in ${fileName(uri)}: ${Object.keys(result.changes).length} files`);
                 return result;
             }
             case "textDocument/inlayHint":
@@ -317,6 +327,47 @@ export class LayoutLanguageServer {
             uri: pathToFileURL(target.path).href,
             range: { start: positionAt(target.text, target.offset), end: positionAt(target.text, target.offset + target.length) }
         }));
+    }
+
+    /** The id under the cursor, between its quotes, when it is one of the app's own that can be renamed. */
+    private prepareRename(uri: string, position: Position): { range: Range; placeholder: string } {
+        const { node, texts, text } = this.renameTarget(uri, position);
+        const refusal = renameRefusal(texts, node.value);
+        if (refusal) {
+            throw new RequestError(ERROR_CODES.requestFailed, refusal);
+        }
+        return { range: { start: positionAt(text, node.offset + 1), end: positionAt(text, node.offset + node.length - 1) }, placeholder: node.value };
+    }
+
+    /** The edits that rename the id under the cursor in every layout of the app and in its resource files. */
+    private rename(uri: string, position: Position, newName: string): { changes: Record<string, { range: Range; newText: string }[]> } {
+        const { node, texts } = this.renameTarget(uri, position);
+        const path = toPath(uri) as string;
+        const plan = planRename(texts, this.store.appLayouts(path), (file) => this.store.readText(file), node.value, newName);
+        if ("refusal" in plan) {
+            throw new RequestError(ERROR_CODES.requestFailed, plan.refusal);
+        }
+        return {
+            changes: Object.fromEntries(
+                plan.files.map((file) => [
+                    pathToFileURL(file.path).href,
+                    file.edits.map((change) => ({
+                        range: { start: positionAt(file.text, change.offset), end: positionAt(file.text, change.offset + change.length) },
+                        newText: change.newText
+                    }))
+                ])
+            )
+        };
+    }
+
+    /** The closed text id string at a position in a layout, or an error saying only a text id can be renamed. */
+    private renameTarget(uri: string, position: Position): { node: JsonString; texts: AppTexts; text: string } {
+        const layout = this.layout(uri);
+        const reference = layout ? findReferenceAt(parseJsonTree(layout.text), offsetAt(layout.text, position)) : undefined;
+        if (!layout || !reference?.node.closed) {
+            throw new RequestError(ERROR_CODES.requestFailed, "Only a text id can be renamed here.");
+        }
+        return { node: reference.node, texts: layout.texts, text: layout.text };
     }
 
     /** The text after each known id in the range, in the preview language, with the hover's table as its tooltip. */

@@ -1,8 +1,8 @@
 import { after, before, describe, it } from "node:test";
+import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 import { LayoutLanguageServer, offsetAt, positionAt } from "./languageServer.ts";
@@ -73,7 +73,7 @@ before(() => {
 after(() => rmSync(root, { recursive: true, force: true }));
 
 describe("initialize and shutdown", () => {
-    it("offers hover, completion, inlay hints, go to definition, diagnostics and whole-document sync, and logs the client", () => {
+    it("offers hover, completion, inlay hints, go to definition, rename, diagnostics and whole-document sync, and logs the client", () => {
         const logged: string[] = [];
         const server = new LayoutLanguageServer((line) => logged.push(line));
         const answer = request(server, "initialize", { clientInfo: { name: "Visual Studio", version: "18.0" } });
@@ -83,6 +83,7 @@ describe("initialize and shutdown", () => {
             completionProvider: { triggerCharacters: ['"', "."] },
             inlayHintProvider: true,
             definitionProvider: true,
+            renameProvider: { prepareProvider: true },
             diagnosticProvider: { interFileDependencies: true, workspaceDiagnostics: false }
         });
         assert.deepEqual(logged, ["initialize from Visual Studio 18.0"]);
@@ -319,6 +320,70 @@ describe("completion in dataModelBindings", () => {
             rmSync(join(app, "ui", "layout-sets.json"));
             rmSync(join(app, "models"), { recursive: true });
         }
+    });
+});
+
+describe("rename", () => {
+    it("prepares a rename of an app-only id between its quotes, and renames it in every layout and resource file", () => {
+        const original = readFileSync(appTexts, "utf8");
+        const second = join(app, "ui", "pdf", "layouts", "Second.json");
+        write(appTexts, {
+            language: "nb",
+            resources: [
+                { id: "resource.title", value: "Tittel fra appen" },
+                { id: "app.own", value: "Egen" }
+            ]
+        });
+        write(second, { data: { layout: [{ id: "b", type: "Paragraph", textResourceBindings: { title: "app.own" } }] } });
+        try {
+            const text = JSON.stringify({ tagName: "custom-header-text", resourceBindings: { title: "app.own" } });
+            const uri = pathToFileURL(join(app, "ui", "form", "layouts", "Own.json")).href;
+            const logged: string[] = [];
+            const server = new LayoutLanguageServer((line) => logged.push(line));
+            server.handle({ jsonrpc: "2.0", method: "textDocument/didOpen", params: { textDocument: { uri, text, version: 1 } } });
+
+            const prepared = request(server, "textDocument/prepareRename", { textDocument: { uri }, position: at(text, '"app.own"') })?.result as {
+                range: { start: never; end: never };
+                placeholder: string;
+            };
+            assert.equal(prepared.placeholder, "app.own");
+            assert.equal(text.slice(offsetAt(text, prepared.range.start), offsetAt(text, prepared.range.end)), "app.own");
+
+            const answer = request(server, "textDocument/rename", { textDocument: { uri }, position: at(text, '"app.own"'), newName: "app.renamed" })
+                ?.result as { changes: Record<string, { range: { start: never; end: never }; newText: string }[]> };
+            const changed = Object.keys(answer.changes).map((key) => basename(fileURLToPath(key)));
+            assert.deepEqual(changed.sort(), ["Own.json", "Second.json", "resource.nb.json"]);
+            const [edit] = answer.changes[uri]!;
+            assert.equal(edit?.newText, '"app.renamed"');
+            assert.equal(text.slice(offsetAt(text, edit!.range.start), offsetAt(text, edit!.range.end)), '"app.own"');
+            assert.equal(logged.at(-1), "rename in Own.json: 3 files");
+        } finally {
+            write(appTexts, original);
+            rmSync(join(app, "ui", "pdf"), { recursive: true });
+        }
+    });
+
+    it("refuses a package id, a taken id and a string that is not a text id, with the reason", () => {
+        const server = new LayoutLanguageServer();
+        const prepare = (quoted: string) =>
+            request(server, "textDocument/prepareRename", { textDocument: { uri: layoutUri }, position: at(layoutText, quoted) })?.error;
+        const refused = prepare('"resource.title"');
+        assert.equal(refused?.code, -32803);
+        assert.match(refused?.message ?? "", /^"resource\.title" is in the components package/);
+        assert.deepEqual(prepare('"custom-header-text"'), { code: -32803, message: "Only a text id can be renamed here." });
+        const typing = '{ "tagName": "custom-header-text", "resourceBindings": { "title": "resource.tit\n';
+        const typingUri = pathToFileURL(join(app, "ui", "form", "layouts", "Typing.json")).href;
+        server.handle({ jsonrpc: "2.0", method: "textDocument/didOpen", params: { textDocument: { uri: typingUri, text: typing, version: 1 } } });
+        assert.deepEqual(
+            request(server, "textDocument/prepareRename", { textDocument: { uri: typingUri }, position: at(typing, '"resource.tit') })?.error,
+            { code: -32803, message: "Only a text id can be renamed here." }
+        );
+        const renamed = request(server, "textDocument/rename", {
+            textDocument: { uri: layoutUri },
+            position: at(layoutText, '"resource.title"'),
+            newName: "x.y"
+        });
+        assert.equal(renamed?.error?.code, -32803);
     });
 });
 

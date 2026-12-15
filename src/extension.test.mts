@@ -291,6 +291,42 @@ describe("go to definition", () => {
     });
 });
 
+describe("rename", () => {
+    it("prepares and renames an app-only id in the layouts and the app's resource file", () => {
+        const second = join(app, "ui", "pdf", "layouts", "Second.json");
+        write(second, { data: { layout: [{ id: "b", type: "Header", textResourceBindings: { title: "resource.app.header" } }] } });
+        try {
+            const provider = fake.rename[0]!.provider;
+            const position = at(layout, '"resource.app.header"', 3);
+            const prepared = provider.prepareRename(layout, position);
+            assert.equal(prepared.placeholder, "resource.app.header");
+            assert.equal(layout.getText().slice(layout.offsetAt(prepared.range.start), layout.offsetAt(prepared.range.end)), "resource.app.header");
+
+            const edit = provider.provideRenameEdits(layout, position, "resource.app.renamed");
+            const replaced = (edit?.replacements ?? []).map((replacement) => [replacement.uri.fsPath, replacement.newText]);
+            assert.deepEqual(replaced, [
+                [layoutPath, '"resource.app.renamed"'],
+                [second, '"resource.app.renamed"'],
+                [appTexts, '"resource.app.renamed"']
+            ]);
+            const inLayout = edit?.replacements[0]?.range as Range;
+            assert.equal(layout.getText().slice(layout.offsetAt(inLayout.start), layout.offsetAt(inLayout.end)), '"resource.app.header"');
+        } finally {
+            rmSync(join(app, "ui", "pdf"), { recursive: true });
+        }
+    });
+
+    it("refuses a package id, a string that is not a text id and a taken new id, with the reason", () => {
+        const provider = fake.rename[0]!.provider;
+        assert.throws(() => provider.prepareRename(layout, at(layout, '"resource.package.empty"', 3)), /is in the components package/);
+        assert.throws(() => provider.prepareRename(layout, at(layout, '"custom-header-text"', 3)), /Only a text id can be renamed here/);
+        const typing = new FakeDocument(join(app, "ui", "form", "layouts", "Typing.json"), '{ "resourceBindings": { "title": "resource.app.header\n');
+        assert.throws(() => provider.prepareRename(typing, at(typing, '"resource.app', 3)), /Only a text id can be renamed here/);
+        assert.throws(() => provider.provideRenameEdits(layout, at(layout, '"resource.app.header"', 3), "resource.local.title"), /already in/);
+        assert.equal(provider.provideRenameEdits(layout, at(layout, '"custom-header-text"', 3), "x.y"), undefined);
+    });
+});
+
 describe("diagnostics", () => {
     it("warns about unknown ids in resourceBindings only, shortly after a layout opens", async () => {
         fake.listeners.open.forEach((listener) => listener(layout));

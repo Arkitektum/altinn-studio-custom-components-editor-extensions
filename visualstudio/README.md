@@ -22,6 +22,8 @@ It needs Visual Studio 2022 17.14 or later (Visual Studio 2026 included), and No
 | `LayoutDefinition.cs`                        | Go to definition: F12 on a known id opens Peek, and Peek Definition (Alt+F12) shows the id's entries from the server's `textDocument/definition`. Anything else is left to Visual Studio |
 | `TextElements.cs`                            | Lays out an id's texts as lines for a tooltip, since Visual Studio's tooltips cannot show Markdown                                                                                       |
 
+Rename (F2 in VS Code and Rider) is not offered here: Visual Studio has no rename an extension can join without its Shell API, which the extension does not reference.
+
 Visual Studio has no settings for the extension: the inline preview shows Bokmål where the app has it, cut at 40 characters, as VS Code's defaults. Everything is tied to the JSON content type and does nothing outside `App/ui/**/layouts`. Visual Studio's own JSON hover and completion (from `layout.schema.json`) work as before, beside them.
 
 ## Licences

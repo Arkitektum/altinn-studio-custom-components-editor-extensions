@@ -17,7 +17,8 @@ export interface JsonRpcMessage {
     error?: JsonRpcError;
 }
 
-export const ERROR_CODES = { parseError: -32700, invalidRequest: -32600, methodNotFound: -32601, internalError: -32603 };
+/** JSON-RPC's error codes, and LSP's `RequestFailed` for a request that is understood but cannot be done, such as a refused rename. */
+export const ERROR_CODES = { parseError: -32700, invalidRequest: -32600, methodNotFound: -32601, internalError: -32603, requestFailed: -32803 };
 
 const HEADER_END = Buffer.from("\r\n\r\n");
 

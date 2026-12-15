@@ -49,6 +49,14 @@ export class Location {
     }
 }
 
+/** Collects replacements per file, as VS Code's does, for a test to read back. */
+export class WorkspaceEdit {
+    readonly replacements: { uri: Uri; range: Range; newText: string }[] = [];
+    replace(uri: Uri, range: Range, newText: string): void {
+        this.replacements.push({ uri, range, newText });
+    }
+}
+
 export class MarkdownString {
     readonly value: string;
     supportHtml = false;
@@ -191,6 +199,13 @@ export const fake = {
         provider: { provideInlayHints(d: FakeDocument, r: Range): InlayHint[]; onDidChangeInlayHints: unknown };
     }[],
     definition: [] as { selector: DocumentFilter; provider: { provideDefinition(d: FakeDocument, p: Position): Location[] | undefined } }[],
+    rename: [] as {
+        selector: DocumentFilter;
+        provider: {
+            prepareRename(d: FakeDocument, p: Position): { range: Range; placeholder: string };
+            provideRenameEdits(d: FakeDocument, p: Position, newName: string): WorkspaceEdit | undefined;
+        };
+    }[],
     diagnostics: new Map() as Map<string, Diagnostic[]>,
     listeners: {
         open: [] as Listener<FakeDocument>[],
@@ -205,6 +220,7 @@ export const fake = {
         this.hover = [];
         this.inlayHints = [];
         this.definition = [];
+        this.rename = [];
         this.diagnostics.clear();
         this.listeners = { open: [], change: [], close: [], configuration: [] };
     }
@@ -228,6 +244,10 @@ export const languages = {
     },
     registerDefinitionProvider: (selector: DocumentFilter, provider: (typeof fake.definition)[number]["provider"]) => {
         fake.definition.push({ selector, provider });
+        return disposable;
+    },
+    registerRenameProvider: (selector: DocumentFilter, provider: (typeof fake.rename)[number]["provider"]) => {
+        fake.rename.push({ selector, provider });
         return disposable;
     },
     createDiagnosticCollection: () => ({

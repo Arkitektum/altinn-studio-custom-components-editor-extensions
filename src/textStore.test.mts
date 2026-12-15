@@ -189,6 +189,30 @@ describe("TextStore", () => {
         assert.deepEqual(new TextStore().modelDataTypes(makeApp("no-models").layout), []);
     });
 
+    it("lists every layout of the app, in each layout set and without one, with open documents' text", () => {
+        const { app, layout } = makeApp("layouts");
+        const other = write(join(app, "ui", "pdf", "layouts", "Pdf.json"), { data: { layout: [] } });
+        const flat = write(join(app, "ui", "layouts", "Flat.json"), { data: { layout: [] } });
+        write(join(app, "ui", "form", "layouts", "notes.txt"), "not a layout");
+        write(join(app, "ui", "layout-sets.json"), { sets: [] });
+        const store = new TextStore({ openDocument: (path) => (path === other ? { text: "unsaved", version: 2 } : undefined) });
+        const found = store.appLayouts(layout);
+        assert.deepEqual(
+            found.map((entry) => entry.path),
+            [layout, flat, other]
+        );
+        assert.equal(found[2]?.text, "unsaved");
+        assert.deepEqual(store.appLayouts(join(root, "elsewhere", "Page.json")), []);
+        const unsaved = join(app, "ui", "form", "layouts", "New.json");
+        const withUnsaved = new TextStore({ openDocument: (path) => (path === unsaved ? { text: "new", version: 1 } : undefined) }).appLayouts(
+            unsaved
+        );
+        assert.deepEqual(
+            withUnsaved.map((entry) => entry.path),
+            [unsaved, layout, flat, other]
+        );
+    });
+
     it("keeps the last valid texts of a file while it is invalid in the middle of an edit", () => {
         const { app, layout } = makeApp("invalid");
         const path = write(join(app, "config", "texts", "resource.nb.json"), resources("nb", { "a.b": "Valid" }));

@@ -12,6 +12,7 @@ import {
     missingMessage
 } from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
+import { planRename, renameRefusal } from "./rename.ts";
 import type { AppTexts } from "./appTexts.ts";
 import { TextStore } from "./textStore.ts";
 import { definitionTargets } from "./appTexts.ts";
@@ -196,6 +197,41 @@ export function activate(context: vscode.ExtensionContext): void {
                 return definitionTargets(found.texts, info, config().get("previewLanguage", "nb"), (path) => store.readText(path)).map(
                     (target) => new vscode.Location(vscode.Uri.file(target.path), positionIn(target.text, target.offset))
                 );
+            }
+        }),
+
+        vscode.languages.registerRenameProvider(LAYOUT_SELECTOR, {
+            prepareRename(document, position) {
+                const reference = findReferenceAt(trees.get(document), document.offsetAt(position));
+                const texts = textsFor(document);
+                if (!reference || !texts || !reference.node.closed) {
+                    throw new Error("Only a text id can be renamed here.");
+                }
+                const refusal = renameRefusal(texts, reference.node.value);
+                if (refusal) {
+                    throw new Error(refusal);
+                }
+                return { range: contentRange(document, reference.node), placeholder: reference.node.value };
+            },
+            provideRenameEdits(document, position, newName) {
+                const reference = findReferenceAt(trees.get(document), document.offsetAt(position));
+                const texts = textsFor(document);
+                if (!reference || !texts) {
+                    return undefined;
+                }
+                const path = document.uri.fsPath;
+                const plan = planRename(texts, store.appLayouts(path), (file) => store.readText(file), reference.node.value, newName);
+                if ("refusal" in plan) {
+                    throw new Error(plan.refusal);
+                }
+                const edit = new vscode.WorkspaceEdit();
+                for (const file of plan.files) {
+                    for (const change of file.edits) {
+                        const range = new vscode.Range(positionIn(file.text, change.offset), positionIn(file.text, change.offset + change.length));
+                        edit.replace(vscode.Uri.file(file.path), range, change.newText);
+                    }
+                }
+                return edit;
             }
         }),
 

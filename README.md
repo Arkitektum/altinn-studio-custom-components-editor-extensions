@@ -12,6 +12,7 @@ In layout files (`App/ui/<layout set>/layouts/*.json` and `App/ui/layouts/*.json
 - **Hover on a `resourceBindings` key**, with the id the component shows when the layout leaves the key out, and that id's texts. A key set to its own default is pointed out, since the line can be removed. A key that holds other keys lists each one with its default. The layout schema already completes the keys a component reads, so the hover adds what the schema cannot know: the texts.
 - **Inline preview** of the text after each id, in the language you choose.
 - **Go to definition** from an id to its entry in the app's resource file, or in the package's.
+- **Rename** (F2) of an id only the app has, in every layout of the app and in each of its resource files. An id the package has is not renamed: the app would only rename its copy, and its layouts would lose the package's text. The new id must have the dotted shape (`a.b`) and be free in both the app and the package.
 - **Warnings** for ids in `resourceBindings` that neither the app nor the package has.
 - **Hints** on ids, wherever they are used, that have no text in one or more of the app's languages, in the app or the package (an empty text counts as a text), and on ids whose app text is the package's word for word in a language, since the app's copy can be removed. They show as faint dots under the id rather than a squiggle, and stay out of the Problems panel.
 
@@ -34,7 +35,7 @@ A fresh clone has neither `node_modules` nor `wwwroot` until it is built, so onl
 
 ## Visual Studio and Rider (proof of concept)
 
-The same texts are in Visual Studio and JetBrains Rider, through a language server ([`src/server.ts`](src/server.ts)) that gives hover, completion, go to definition, inline previews and warnings, from the same code as here. Rider starts it through LSP4IJ. Visual Studio does not run language servers for its own JSON type, so its extension starts the server itself and adds them through Visual Studio's editor API. There, go to definition opens the resource file in Peek, from where it can be promoted to a tab of its own. Both are attached to each release beside the VS Code extension. Setup and a test sheet for each are in [`visualstudio/README.md`](visualstudio/README.md) and [`rider/README.md`](rider/README.md).
+The same texts are in Visual Studio and JetBrains Rider, through a language server ([`src/server.ts`](src/server.ts)) that gives hover, completion, go to definition, rename, inline previews and warnings, from the same code as here. Rider starts it through LSP4IJ. Visual Studio does not run language servers for its own JSON type, so its extension starts the server itself and adds them through Visual Studio's editor API. There, go to definition opens the resource file in Peek, from where it can be promoted to a tab of its own, and rename is not offered: Visual Studio has no rename an extension can join without its Shell API, which this one does not use. Both are attached to each release beside the VS Code extension. Setup and a test sheet for each are in [`visualstudio/README.md`](visualstudio/README.md) and [`rider/README.md`](rider/README.md).
 
 ## Installation
 

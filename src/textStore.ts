@@ -168,6 +168,29 @@ export class TextStore {
         return { dataType: type, paths };
     }
 
+    /**
+     * Every layout of the app a layout belongs to, in all its layout sets (`App/ui/<set>/layouts/*.json`) or in
+     * `App/ui/layouts`, with its current text, sorted by path. The layout itself is always among them.
+     */
+    appLayouts(layoutPath: string): { path: string; text: string }[] {
+        const appFolder = findAppFolder(layoutPath);
+        if (!appFolder) {
+            return [];
+        }
+        const ui = join(appFolder, "ui");
+        // `App/ui/layouts`, and `layouts` in each layout set. Anything else in `App/ui` has no `layouts` under it.
+        const folders = [join(ui, "layouts"), ...listFiles(ui, () => true).map((set) => join(set, "layouts"))];
+        const paths = folders.flatMap((folder) => listFiles(folder, (name) => /\.json$/i.test(name)));
+        // The layout asked about may be open but not saved yet.
+        if (!paths.includes(layoutPath)) {
+            paths.push(layoutPath);
+        }
+        return paths.sort().flatMap((path) => {
+            const text = this.readText(path);
+            return text === undefined ? [] : [{ path, text }];
+        });
+    }
+
     /** The data types the app of a layout has a model for, from the `*.schema.json` files in `App/models`. */
     modelDataTypes(layoutPath: string): string[] {
         const appFolder = findAppFolder(layoutPath);
@@ -244,15 +267,19 @@ function layoutSetOf(layoutPath: string, appFolder: string): string | undefined 
     return segments.length === 4 && segments[0] === "ui" && segments[2] === "layouts" ? segments[1] : undefined;
 }
 
-function listResourceFiles(folder: string): string[] {
+function listFiles(folder: string, include: (name: string) => boolean): string[] {
     try {
         return readdirSync(folder)
-            .filter((name) => RESOURCE_FILE_PATTERN.test(name))
+            .filter(include)
             .sort()
             .map((name) => join(folder, name));
     } catch {
         return [];
     }
+}
+
+function listResourceFiles(folder: string): string[] {
+    return listFiles(folder, (name) => RESOURCE_FILE_PATTERN.test(name));
 }
 
 function readVersion(packageJsonPath: string): string | undefined {
