@@ -129,8 +129,8 @@ Run `yarn build` again and reload that window (**Developer: Reload Window**) aft
 
 ### Releasing
 
-1. Raise `version` in `package.json` and commit.
-2. Create a GitHub release tagged `v<version>`. The release workflow checks the tag against `package.json`, runs the checks and builds three files, each with the version in its name:
+1. Raise `version` in `package.json`, add a section for it at the top of [`CHANGELOG.md`](CHANGELOG.md), and commit.
+2. Create a GitHub release tagged `v<version>`, with that section as its notes. The release workflow checks the tag against `package.json`, runs the checks and builds three files, each with the version in its name:
     - `altinn-studio-custom-components-vscode-<version>.vsix`, the VS Code extension
     - `altinn-studio-custom-components-visualstudio-<version>.vsix`, the Visual Studio extension, built on Windows by the same job as the "Visual Studio extension" workflow
     - `altinn-studio-custom-components-language-server-<version>.zip`, the language server and the LSP4IJ template for Rider
