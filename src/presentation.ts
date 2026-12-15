@@ -202,6 +202,13 @@ function describeDefault(defaultId: string | null, texts: AppTexts, previewLangu
     return value ? `"${defaultId}", ${shortText(value.value, COMPLETION_TEXT_LENGTH) || "(empty)"}` : `"${defaultId}"`;
 }
 
+/** The hint for a known id that has no text in some of the app's languages. */
+export function untranslatedMessage(id: string, languages: string[]): string {
+    const names = languages.map(languageName);
+    const listed = names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}` : names[0];
+    return `"${id}" has no ${listed} text, in the app or in the components package.`;
+}
+
 /** The hover for an id neither source has, written where the components package reads it. */
 export function missingMessage(id: string): string {
     return `"${id}" is not in the app's texts or in the components package, so the component shows nothing or the id itself.`;

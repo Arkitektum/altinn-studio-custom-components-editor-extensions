@@ -17,7 +17,7 @@ It needs Visual Studio 2022 17.14 or later (Visual Studio 2026 included), and No
 | `LayoutQuickInfoSource.cs`                   | The hover, from the server's `altinn/textInfo`                                                                                                                                           |
 | `LayoutCompletionSource.cs`                  | Completion inside a string in a layout, from the server's `textDocument/completion`, with each row's details from `altinn/textInfo`                                                      |
 | `LayoutAnnotations.cs`                       | A layout's warnings and inline previews, asked for again from the server's `textDocument/diagnostic` and `textDocument/inlayHint` a moment after each edit                               |
-| `LayoutWarningTagger.cs`                     | The warning squiggles                                                                                                                                                                    |
+| `LayoutWarningTagger.cs`                     | The warning squiggles, and grey dots for hints                                                                                                                                           |
 | `LayoutPreviewTagger.cs`                     | The inline previews, as grey text after each id                                                                                                                                          |
 | `LayoutDefinition.cs`                        | Go to definition: F12 on a known id opens Peek, and Peek Definition (Alt+F12) shows the id's entries from the server's `textDocument/definition`. Anything else is left to Visual Studio |
 | `TextElements.cs`                            | Lays out an id's texts as lines for a tooltip, since Visual Studio's tooltips cannot show Markdown                                                                                       |
@@ -72,13 +72,14 @@ For a teammate with Visual Studio. Please report the answers to each numbered qu
 
 12. Is there grey text after each known id in the layout, showing its Bokmål text? Does it follow when you change an id to another known one?
 13. Change an id in `resourceBindings` to one that does not exist. Does it get a warning squiggle after a moment, with a tooltip saying it is not in the app's texts or the components package? Does an id that does not exist in `textResourceBindings` stay without one?
+14. Add an empty `resource.nn.json` to `App/config/texts` (`{ "language": "nn", "resources": [] }`), if the app has none, and give an app text in `resource.nb.json` an id the layout uses. Do grey dots appear under that id after a moment, with a tooltip saying it has no Nynorsk text? Ids from the package should get none. Remove the file again afterwards.
 
 **Elsewhere**
 
-14. Do Visual Studio's own JSON hovers and completions still work as before, in the layout and in an ordinary JSON file such as `appsettings.json`? Nothing from this extension should appear in `appsettings.json`.
+15. Do Visual Studio's own JSON hovers and completions still work as before, in the layout and in an ordinary JSON file such as `appsettings.json`? Nothing from this extension should appear in `appsettings.json`.
 
 **If nothing appears**
 
-15. Run `node --version` in a terminal. Which version, if any?
-16. Which Visual Studio version is it (Help, About Microsoft Visual Studio)?
-17. Open `%TEMP%\altinn-custom-components-visualstudio.log` and send what it says. If there is no such file, say so: it means the extension never ran.
+16. Run `node --version` in a terminal. Which version, if any?
+17. Which Visual Studio version is it (Help, About Microsoft Visual Studio)?
+18. Open `%TEMP%\altinn-custom-components-visualstudio.log` and send what it says. If there is no such file, say so: it means the extension never ran.

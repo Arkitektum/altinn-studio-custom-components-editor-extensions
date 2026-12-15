@@ -275,6 +275,23 @@ describe("diagnostics", () => {
         assert.deepEqual(fake.diagnostics.get(layout.uri.toString()), []);
     });
 
+    it("hints at a known id without a text in one of the app's languages", async () => {
+        const appNn = join(app, "config", "texts", "resource.nn.json");
+        write(appNn, { language: "nn", resources: [{ id: "resource.app.header", value: "Overskrift nn" }] });
+        try {
+            fake.listeners.open.forEach((listener) => listener(layout));
+            await sleep(400);
+            const hints = (fake.diagnostics.get(layout.uri.toString()) ?? []).filter((diagnostic) => diagnostic.severity === 3);
+            assert.deepEqual(
+                hints.map((diagnostic) => diagnostic.message.split(" ")[0]),
+                ['"resource.local.title"', '"resource.package.empty"']
+            );
+            assert.equal(hints[0]?.source, "Altinn Custom Components");
+        } finally {
+            rmSync(appNn);
+        }
+    });
+
     it("can be switched off", async () => {
         fake.settings["altinnCustomComponents.diagnostics.enabled"] = false;
         fake.listeners.open.forEach((listener) => listener(layout));

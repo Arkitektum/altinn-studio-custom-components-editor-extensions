@@ -12,6 +12,7 @@ In layout files (`App/ui/<layout set>/layouts/*.json` and `App/ui/layouts/*.json
 - **Inline preview** of the text after each id, in the language you choose.
 - **Go to definition** from an id to its entry in the app's resource file, or in the package's.
 - **Warnings** for ids in `resourceBindings` that neither the app nor the package has.
+- **Hints** on ids, wherever they are used, that have no text in one or more of the app's languages, in the app or the package. They show as faint dots under the id rather than a squiggle, and stay out of the Problems panel. An empty text counts as a text.
 
 ## Where the texts come from
 
@@ -52,7 +53,7 @@ VS Code 1.100 or later is needed. A newer release is installed the same way, ove
 | `altinnCustomComponents.previewLanguage`         | `nb`    | The language of the inline preview and completion details. The app's first language if it has none in this one. |
 | `altinnCustomComponents.inlinePreview.enabled`   | `true`  | Show the text after each id.                                                                                    |
 | `altinnCustomComponents.inlinePreview.maxLength` | `40`    | Cut the inline preview to this many characters.                                                                 |
-| `altinnCustomComponents.diagnostics.enabled`     | `true`  | Warn about unknown ids in `resourceBindings`.                                                                   |
+| `altinnCustomComponents.diagnostics.enabled`     | `true`  | Warn about unknown ids in `resourceBindings`, and hint at ids missing a language.                               |
 
 VS Code's own `editor.inlayHints.enabled` also switches the inline preview off, or shows it only while a key is held.
 

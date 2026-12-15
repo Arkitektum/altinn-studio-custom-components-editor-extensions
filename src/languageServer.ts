@@ -2,7 +2,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { basename } from "node:path";
 
 import type { AppTexts, TextInfo } from "./appTexts.ts";
-import { TEXT_ID_PATTERN, findMissingReferences, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
+import { TEXT_ID_PATTERN, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
 import { bindingKeyHover, bindingKeyMarkdown, completionEntry, hoverMarkdown, inlinePreviews, missingMessage, textRows } from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
 import type { BindingDefaults } from "./bindingKeys.ts";
@@ -13,6 +13,7 @@ import type { JsonString } from "./jsonTree.ts";
 import { TextStore } from "./textStore.ts";
 import { definitionTargets } from "./appTexts.ts";
 import { isLayoutPath } from "./textStore.ts";
+import { layoutDiagnostics } from "./layoutDiagnostics.ts";
 import { parseJsonTree } from "./jsonTree.ts";
 
 /**
@@ -294,18 +295,21 @@ export class LayoutLanguageServer {
         }));
     }
 
-    /** A warning on each id in `resourceBindings` that neither the app nor the package has, as in VS Code. */
+    /**
+     * A warning on each id in `resourceBindings` that neither the app nor the package has, and a hint on each known id
+     * without a text in some of the app's languages, as in VS Code.
+     */
     private diagnostics(uri: string): unknown[] {
         const layout = this.diagnosticsEnabled ? this.layout(uri) : undefined;
         if (!layout) {
             return [];
         }
         const { text, texts } = layout;
-        return findMissingReferences(parseJsonTree(text), (id) => texts.get(id) !== undefined).map((reference) => ({
-            range: { start: positionAt(text, reference.node.offset), end: positionAt(text, reference.node.offset + reference.node.length) },
-            severity: 2,
+        return layoutDiagnostics(parseJsonTree(text), texts).map((problem) => ({
+            range: { start: positionAt(text, problem.node.offset), end: positionAt(text, problem.node.offset + problem.node.length) },
+            severity: problem.severity === "warning" ? 2 : 4,
             source: "Altinn Custom Components",
-            message: missingMessage(reference.node.value)
+            message: problem.message
         }));
     }
 

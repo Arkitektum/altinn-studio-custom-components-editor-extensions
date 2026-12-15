@@ -12,7 +12,8 @@ import {
     missingMessage,
     shortSource,
     shortText,
-    textRows
+    textRows,
+    untranslatedMessage
 } from "./presentation.ts";
 import type { BindingKey } from "./bindingKeys.ts";
 import { buildAppTexts } from "./appTexts.ts";
@@ -279,5 +280,16 @@ describe("bindingKeyHover and bindingKeyMarkdown", () => {
         assert.deepEqual(hover.notes, ["custom-address does not read this key, so it has no effect."]);
         assert.equal(hover.groupKeys.length, 0);
         assert.match(bindingKeyMarkdown(hover, undefined), /^\*\*odd\\_name\*\* in custom-address\n\ncustom-address does not read/);
+    });
+});
+
+describe("untranslatedMessage", () => {
+    it("names the missing languages, joined with or", () => {
+        assert.equal(untranslatedMessage("a.b", ["nn"]), '"a.b" has no Nynorsk text, in the app or in the components package.');
+        assert.equal(untranslatedMessage("a.b", ["nn", "en"]), '"a.b" has no Nynorsk or English text, in the app or in the components package.');
+        assert.equal(
+            untranslatedMessage("a.b", ["nb", "nn", "se"]),
+            '"a.b" has no Bokmål, Nynorsk or se text, in the app or in the components package.'
+        );
     });
 });

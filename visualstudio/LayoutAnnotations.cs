@@ -9,18 +9,24 @@ using Microsoft.VisualStudio.Text;
 using Microsoft.VisualStudio.Threading;
 using Newtonsoft.Json.Linq;
 
-/// <summary>A warning on an id in a layout: the string it covers, and what is wrong.</summary>
+/// <summary>
+/// A warning or hint on an id in a layout: the string it covers, what is wrong, and whether it is only a hint (the
+/// server's severity 4), such as an id without a text in one of the app's languages.
+/// </summary>
 internal sealed class LayoutWarning
 {
-    public LayoutWarning(ITrackingSpan span, string message)
+    public LayoutWarning(ITrackingSpan span, string message, bool isHint)
     {
         this.Span = span;
         this.Message = message;
+        this.IsHint = isHint;
     }
 
     public ITrackingSpan Span { get; }
 
     public string Message { get; }
+
+    public bool IsHint { get; }
 }
 
 /// <summary>An inline preview: the text shown after an id, at the id's closing quote.</summary>
@@ -103,7 +109,8 @@ internal sealed class LayoutAnnotations
             List<LayoutWarning> warnings = (report?["items"] as JArray ?? new JArray())
                 .Select(item => new LayoutWarning(
                     snapshot.CreateTrackingSpan(SpanOf(snapshot, item["range"]), SpanTrackingMode.EdgeExclusive),
-                    (string?)item["message"] ?? string.Empty))
+                    (string?)item["message"] ?? string.Empty,
+                    (int?)item["severity"] == 4))
                 .ToList();
             List<LayoutPreview> previews = (hints as JArray ?? new JArray())
                 .Select(hint => new LayoutPreview(

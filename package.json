@@ -55,7 +55,7 @@
                 "altinnCustomComponents.diagnostics.enabled": {
                     "type": "boolean",
                     "default": true,
-                    "description": "Warn about ids in resourceBindings that neither the app's texts nor the components package have."
+                    "description": "Warn about ids in resourceBindings that neither the app nor the components package has, and hint at ids without a text in some of the app's languages."
                 }
             }
         }

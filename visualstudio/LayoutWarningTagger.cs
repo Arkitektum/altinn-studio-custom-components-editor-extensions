@@ -10,8 +10,8 @@ using Microsoft.VisualStudio.Threading;
 using Microsoft.VisualStudio.Utilities;
 
 /// <summary>
-/// A warning squiggle on each id in `resourceBindings` that neither the app nor the package has, with the server's
-/// message as its tooltip, as VS Code warns.
+/// A warning squiggle on each id in `resourceBindings` that neither the app nor the package has, and grey dots under
+/// each known id without a text in some of the app's languages, with the server's message as tooltip, as in VS Code.
 /// </summary>
 [Export(typeof(ITaggerProvider))]
 [ContentType("JSON")]
@@ -57,7 +57,7 @@ internal sealed class LayoutWarningTagger : ITagger<IErrorTag>
             SnapshotSpan span = warning.Span.GetSpan(snapshot);
             if (spans.IntersectsWith(span))
             {
-                yield return new TagSpan<IErrorTag>(span, new ErrorTag(PredefinedErrorTypeNames.Warning, warning.Message));
+                yield return new TagSpan<IErrorTag>(span, new ErrorTag(warning.IsHint ? PredefinedErrorTypeNames.HintedSuggestion : PredefinedErrorTypeNames.Warning, warning.Message));
             }
         }
     }

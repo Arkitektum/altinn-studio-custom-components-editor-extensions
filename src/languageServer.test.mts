@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 import { LayoutLanguageServer, offsetAt, positionAt } from "./languageServer.ts";
+import { missingMessage, untranslatedMessage } from "./presentation.ts";
 import type { JsonRpcMessage } from "./jsonRpc.ts";
-import { missingMessage } from "./presentation.ts";
 
 const root = mkdtempSync(join(tmpdir(), "language-server-"));
 const app = join(root, "my-app", "App");
@@ -335,6 +335,24 @@ describe("diagnostics", () => {
         assert.equal(item?.message, missingMessage("resource.unknown"));
         const { start, end } = item?.range ?? { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
         assert.equal(layoutText.slice(offsetAt(layoutText, start), offsetAt(layoutText, end)), '"resource.unknown"');
+    });
+
+    it("hints at a known id without a text in one of the app's languages, with severity 4", () => {
+        const appNn = join(app, "config", "texts", "resource.nn.json");
+        write(appNn, { language: "nn", resources: [] });
+        try {
+            const report = request(new LayoutLanguageServer(), "textDocument/diagnostic", { textDocument: { uri: layoutUri } })?.result as Report;
+            const hints = report.items.filter((item) => item.severity === 4);
+            assert.deepEqual(
+                hints.map((item) => item.message),
+                [untranslatedMessage("resource.title", ["nn"])]
+            );
+            assert.equal(hints[0]?.source, "Altinn Custom Components");
+            const { start, end } = hints[0]!.range;
+            assert.equal(layoutText.slice(offsetAt(layoutText, start), offsetAt(layoutText, end)), '"resource.title"');
+        } finally {
+            rmSync(appNn);
+        }
     });
 
     it("gives no warnings outside layouts, or when turned off", () => {

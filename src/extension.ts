@@ -1,12 +1,13 @@
 import * as vscode from "vscode";
 
 import type { JsonNode, JsonString } from "./jsonTree.ts";
-import { TEXT_ID_PATTERN, findMissingReferences, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
+import { TEXT_ID_PATTERN, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
 import { bindingKeyHover, bindingKeyMarkdown, completionEntry, hoverMarkdown, inlinePreviews, missingMessage } from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
 import type { AppTexts } from "./appTexts.ts";
 import { TextStore } from "./textStore.ts";
 import { definitionTargets } from "./appTexts.ts";
+import { layoutDiagnostics } from "./layoutDiagnostics.ts";
 import { parseJsonTree } from "./jsonTree.ts";
 
 /** Layout pages, in apps with layout sets (`App/ui/<set>/layouts`) and without (`App/ui/layouts`). */
@@ -43,12 +44,9 @@ export function activate(context: vscode.ExtensionContext): void {
             diagnostics.delete(document.uri);
             return;
         }
-        const found = findMissingReferences(trees.get(document), (id) => texts.get(id) !== undefined).map((reference) => {
-            const diagnostic = new vscode.Diagnostic(
-                rangeOf(document, reference.node),
-                missingMessage(reference.node.value),
-                vscode.DiagnosticSeverity.Warning
-            );
+        const found = layoutDiagnostics(trees.get(document), texts).map((problem) => {
+            const severity = problem.severity === "warning" ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Hint;
+            const diagnostic = new vscode.Diagnostic(rangeOf(document, problem.node), problem.message, severity);
             diagnostic.source = "Altinn Custom Components";
             return diagnostic;
         });
