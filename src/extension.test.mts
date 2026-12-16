@@ -1,5 +1,5 @@
 import { after, before, beforeEach, describe, it, mock } from "node:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { registerHooks } from "node:module";
@@ -500,5 +500,96 @@ describe("update check", () => {
 
     it("can be switched off", async () => {
         assert.deepEqual(await fetchedAfterStartup(ExtensionMode.Production, { "altinnCustomComponents.updateCheck.enabled": false }), []);
+    });
+
+    it("installs a newer release from a file: address and offers to reload", async () => {
+        const vsix = new TextEncoder().encode("vsix bytes");
+        const realFetch = globalThis.fetch;
+        globalThis.fetch = (async (url: string) =>
+            String(url).endsWith(".vsix")
+                ? new Response(vsix, { status: 200 })
+                : new Response(
+                      JSON.stringify({
+                          tag_name: "v1.3.0",
+                          html_url: "https://github.com/example/releases/tag/v1.3.0",
+                          assets: [
+                              {
+                                  name: "altinn-studio-custom-components-vscode-1.3.0.vsix",
+                                  browser_download_url: "https://github.com/example/releases/download/v1.3.0/x.vsix"
+                              }
+                          ]
+                      }),
+                      { status: 200 }
+                  )) as typeof fetch;
+        fake.reset();
+        extension.activate({
+            subscriptions: [],
+            extension: { packageJSON: { version: "1.2.0" } },
+            globalState: { get: () => undefined, update: async () => undefined }
+        } as never);
+        fake.answers = ["Install", "Reload Window"];
+        let installed: { scheme: string; existed: boolean; content: string; path: string } | undefined;
+        fake.onExecute = (id, args) => {
+            if (id === "workbench.extensions.installExtension") {
+                const uri = args[0] as { scheme: string; fsPath: string };
+                installed = {
+                    scheme: uri.scheme,
+                    existed: existsSync(uri.fsPath),
+                    content: existsSync(uri.fsPath) ? readFileSync(uri.fsPath, "utf8") : "",
+                    path: uri.fsPath
+                };
+            }
+        };
+        try {
+            await fake.commands.get("altinnCustomComponents.checkForUpdates")?.();
+        } finally {
+            globalThis.fetch = realFetch;
+        }
+
+        assert.deepEqual(
+            fake.messages.map((message) => message.kind),
+            ["information", "information"],
+            JSON.stringify(fake.messages)
+        );
+        assert.equal(installed?.scheme, "file");
+        assert.equal(installed?.existed, true);
+        assert.equal(installed?.content, "vsix bytes");
+        assert.ok(installed.path.endsWith("altinn-studio-custom-components-vscode-1.3.0.vsix"));
+        assert.equal(existsSync(installed.path), false, "the downloaded file is removed afterwards");
+        assert.deepEqual(
+            fake.executed.map((command) => command.id),
+            ["workbench.extensions.installExtension", "workbench.action.reloadWindow"]
+        );
+    });
+
+    it("shows the error and offers the release page when the download fails", async () => {
+        const realFetch = globalThis.fetch;
+        globalThis.fetch = (async (url: string) =>
+            String(url).endsWith(".vsix")
+                ? new Response("", { status: 404 })
+                : new Response(
+                      JSON.stringify({
+                          tag_name: "v1.3.0",
+                          html_url: "https://github.com/example/releases/tag/v1.3.0",
+                          assets: [{ name: "altinn-studio-custom-components-vscode-1.3.0.vsix", browser_download_url: "https://example/x.vsix" }]
+                      }),
+                      { status: 200 }
+                  )) as typeof fetch;
+        fake.reset();
+        extension.activate({
+            subscriptions: [],
+            extension: { packageJSON: { version: "1.2.0" } },
+            globalState: { get: () => undefined, update: async () => undefined }
+        } as never);
+        fake.answers = ["Install", "Open release"];
+        try {
+            await fake.commands.get("altinnCustomComponents.checkForUpdates")?.();
+        } finally {
+            globalThis.fetch = realFetch;
+        }
+        assert.equal(fake.messages[1]?.kind, "error");
+        assert.match(fake.messages[1]?.message ?? "", /Could not install Altinn Custom Components 1\.3\.0: the download answered 404/);
+        assert.deepEqual(fake.opened, ["https:" + "//github.com/example/releases/tag/v1.3.0"]);
+        assert.deepEqual(fake.executed, []);
     });
 });

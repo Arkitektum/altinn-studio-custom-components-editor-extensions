@@ -1,4 +1,7 @@
 import * as vscode from "vscode";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 
 import type { JsonNode, JsonString } from "./jsonTree.ts";
 import type { Release, UpdateHost } from "./updateCheck.ts";
@@ -368,13 +371,17 @@ function updateHost(context: vscode.ExtensionContext): UpdateHost {
         setState: (key, value) => context.globalState.update(key, value),
         latestRelease: () => fetchLatestRelease(),
         ask: (message, ...actions) => vscode.window.showInformationMessage(message, ...actions),
-        install: (release) => installRelease(context, release),
+        install: (release) => installRelease(release),
         open: (url) => void vscode.env.openExternal(vscode.Uri.parse(url))
     };
 }
 
-/** Downloads the release's .vsix into the extension's own storage and installs it over this version, as "Install from VSIX..." would. */
-async function installRelease(context: vscode.ExtensionContext, release: Release): Promise<void> {
+/**
+ * Downloads the release's .vsix into a temporary folder and installs it over this version, as "Install from VSIX..." would.
+ * VS Code only installs a .vsix from a file: address. The extension's own storage can be a vscode-userdata: one, which
+ * fails with "No Servers", so the file is written with Node to a plain path.
+ */
+async function installRelease(release: Release): Promise<void> {
     try {
         await vscode.window.withProgress(
             { location: vscode.ProgressLocation.Notification, title: `Installing Altinn Custom Components ${release.version}` },
@@ -383,13 +390,13 @@ async function installRelease(context: vscode.ExtensionContext, release: Release
                 if (!response.ok) {
                     throw new Error(`the download answered ${response.status}`);
                 }
-                await vscode.workspace.fs.createDirectory(context.globalStorageUri);
-                const file = vscode.Uri.joinPath(context.globalStorageUri, vsixAssetName(release.version));
-                await vscode.workspace.fs.writeFile(file, new Uint8Array(await response.arrayBuffer()));
+                const folder = mkdtempSync(join(tmpdir(), "altinn-custom-components-"));
                 try {
-                    await vscode.commands.executeCommand("workbench.extensions.installExtension", file);
+                    const path = join(folder, vsixAssetName(release.version));
+                    writeFileSync(path, new Uint8Array(await response.arrayBuffer()));
+                    await vscode.commands.executeCommand("workbench.extensions.installExtension", vscode.Uri.file(path));
                 } finally {
-                    await vscode.workspace.fs.delete(file).then(undefined, () => undefined);
+                    rmSync(folder, { recursive: true, force: true });
                 }
             }
         );

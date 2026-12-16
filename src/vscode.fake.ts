@@ -35,6 +35,10 @@ export class Uri {
     static file(path: string): Uri {
         return new Uri("file", path);
     }
+    static parse(value: string): Uri {
+        const colon = value.indexOf(":");
+        return new Uri(value.slice(0, colon), value.slice(colon + 1));
+    }
     toString(): string {
         return `${this.scheme}://${this.fsPath}`;
     }
@@ -226,6 +230,14 @@ export const fake = {
     }[],
     diagnostics: new Map() as Map<string, Diagnostic[]>,
     commands: new Map() as Map<string, (...args: unknown[]) => unknown>,
+    /** Commands the extension ran, with what they were given. */
+    executed: [] as { id: string; args: unknown[] }[],
+    /** Called when the extension runs a command, before it is recorded, so a test can look at its arguments while they exist. */
+    onExecute: undefined as ((id: string, args: unknown[]) => void) | undefined,
+    /** Messages shown, and the answers given to them in turn (undefined, as when a message is closed, once they run out). */
+    messages: [] as { kind: "information" | "error"; message: string; actions: string[] }[],
+    answers: [] as (string | undefined)[],
+    opened: [] as string[],
     listeners: {
         open: [] as Listener<FakeDocument>[],
         change: [] as Listener<{ document: FakeDocument }>[],
@@ -243,6 +255,11 @@ export const fake = {
         this.codeActions = [];
         this.diagnostics.clear();
         this.commands.clear();
+        this.executed = [];
+        this.onExecute = undefined;
+        this.messages = [];
+        this.answers = [];
+        this.opened = [];
         this.listeners = { open: [], change: [], close: [], configuration: [] };
     }
 };
@@ -310,5 +327,28 @@ export const workspace = {
 export const ExtensionMode = { Production: 1, Development: 2, Test: 3 };
 
 export const commands = {
-    registerCommand: (id: string, callback: (...args: unknown[]) => unknown) => (fake.commands.set(id, callback), disposable)
+    registerCommand: (id: string, callback: (...args: unknown[]) => unknown) => (fake.commands.set(id, callback), disposable),
+    executeCommand: async (id: string, ...args: unknown[]) => {
+        fake.onExecute?.(id, args);
+        fake.executed.push({ id, args });
+    }
+};
+
+export const ProgressLocation = { SourceControl: 1, Window: 10, Notification: 15 };
+
+function showMessage(kind: "information" | "error") {
+    return async (message: string, ...actions: string[]): Promise<string | undefined> => {
+        fake.messages.push({ kind, message, actions });
+        return fake.answers.shift();
+    };
+}
+
+export const window = {
+    showInformationMessage: showMessage("information"),
+    showErrorMessage: showMessage("error"),
+    withProgress: <T>(_options: unknown, task: () => Promise<T>): Promise<T> => task()
+};
+
+export const env = {
+    openExternal: async (uri: Uri) => (fake.opened.push(`${uri.scheme}:${uri.fsPath}`), true)
 };
