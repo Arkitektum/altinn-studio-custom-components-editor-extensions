@@ -20,6 +20,7 @@ In layout files (`App/ui/<layout set>/layouts/*.json` and `App/ui/layouts/*.json
 - **Hints** on ids, wherever they are used, that have no text in one or more of the app's languages, in the app or the package (an empty text counts as a text), and on ids whose app text is the package's word for word in a language, since the app's copy can be removed. They show as faint dots under the id rather than a squiggle, and stay out of the Problems panel.
 - **Hover in the app's resource files** on an entry's id: the same table of texts as in a layout, with the package's text where the app replaces it, and which layouts name the id. Only layouts are counted, so a text no layout names can still be used elsewhere, as a page name for one.
 - **Hints in the app's resource files** on each entry whose text is the package's word for word in the file's language, with quick fixes (Ctrl+. in VS Code, Alt+Enter in Rider) that remove that entry, or every such entry in the file at once. The package's text is then used instead, which is where shared texts belong. An entry whose text differs from the package's is left alone: it is a deliberate replacement.
+- **Unused entries in the app's resource files** are faded, with a hint, when nothing uses them: no layout, footer, option list or process of the app names the id, Altinn does not read it, it is not the name of one of the app's pages, and no component the app places builds it from the form data. Only ids the package does not have are judged, since an app's text for a package id is an override. The rules come from the package's `textUsageRules.json`, the same ones the Statistics dashboard's resource usage list follows, so apps on a package version without that file get no such hints. There is no quick fix: an unused text may be waiting for a layout that is not written yet.
 
 ## Where the texts come from
 
@@ -63,13 +64,13 @@ Visual Studio offers updates itself once its gallery address is added, see [`vis
 
 ## Settings
 
-| Setting                                          | Default | What it does                                                                                                                                             |
-| ------------------------------------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `altinnCustomComponents.previewLanguage`         | `nb`    | The language of the inline preview and completion details. The app's first language if it has none in this one.                                          |
-| `altinnCustomComponents.inlinePreview.enabled`   | `true`  | Show the text after each id.                                                                                                                             |
-| `altinnCustomComponents.inlinePreview.maxLength` | `40`    | Cut the inline preview to this many characters.                                                                                                          |
-| `altinnCustomComponents.diagnostics.enabled`     | `true`  | Warn about unknown ids in `resourceBindings`, and hint at ids missing a language or copied from the package, in layouts and in the app's resource files. |
-| `altinnCustomComponents.updateCheck.enabled`     | `true`  | Look for a newer release on GitHub once a day and offer to install it.                                                                                   |
+| Setting                                          | Default | What it does                                                                                                                                                                          |
+| ------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `altinnCustomComponents.previewLanguage`         | `nb`    | The language of the inline preview and completion details. The app's first language if it has none in this one.                                                                       |
+| `altinnCustomComponents.inlinePreview.enabled`   | `true`  | Show the text after each id.                                                                                                                                                          |
+| `altinnCustomComponents.inlinePreview.maxLength` | `40`    | Cut the inline preview to this many characters.                                                                                                                                       |
+| `altinnCustomComponents.diagnostics.enabled`     | `true`  | Warn about unknown ids in `resourceBindings`, and hint at ids missing a language or copied from the package, in layouts and in the app's resource files, and at unused entries there. |
+| `altinnCustomComponents.updateCheck.enabled`     | `true`  | Look for a newer release on GitHub once a day and offer to install it.                                                                                                                |
 
 VS Code's own `editor.inlayHints.enabled` also switches the inline preview off, or shows it only while a key is held.
 

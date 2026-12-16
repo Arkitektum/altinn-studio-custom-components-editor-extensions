@@ -17,7 +17,8 @@ import {
     shortSource,
     shortText,
     textRows,
-    untranslatedMessage
+    untranslatedMessage,
+    unusedEntryMessage
 } from "./presentation.ts";
 import type { BindingKey } from "./bindingKeys.ts";
 import { buildAppTexts } from "./appTexts.ts";
@@ -114,6 +115,15 @@ describe("hoverMarkdown", () => {
     it("escapes a backslash so it cannot unescape the pipe after it", () => {
         const markdown = hoverMarkdown({ id: "a", values: [{ language: "nb", value: "C:\\|x", source: "app" }] }, undefined);
         assert.ok(markdown.includes("| Bokmål | C:\\\\\\|x | App |"), markdown);
+    });
+});
+
+describe("unusedEntryMessage", () => {
+    it("says nothing uses the id, and where it looked", () => {
+        assert.equal(
+            unusedEntryMessage("app.old"),
+            'Nothing uses "app.old": no layout, footer, option list or process of the app names it, and Altinn does not read it.'
+        );
     });
 });
 

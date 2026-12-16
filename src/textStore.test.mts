@@ -173,6 +173,45 @@ describe("TextStore", () => {
         assert.equal(store.forLayout(layout)?.bindingDefaults, undefined);
     });
 
+    it("reads the package's text usage rules, again after they change, and leaves out a missing or invalid file", () => {
+        const { app, layout } = makeApp("usage-rules");
+        const folder = join(app, "wwwroot", "altinn-studio-custom-components");
+        write(join(folder, "package.json"), { version: "17.17.0" });
+        const store = new TextStore();
+        assert.equal(store.forLayout(layout)?.usageRules, undefined);
+
+        const path = write(join(folder, "textUsageRules.json"), { answeredByAltinn: ["appName"], formDataResourceIdPatterns: {} });
+        assert.deepEqual([...(store.forLayout(layout)?.usageRules?.answeredByAltinn ?? [])], ["appName"]);
+
+        write(path, { answeredByAltinn: ["appOwner"], formDataResourceIdPatterns: {} });
+        utimesSync(path, new Date(), new Date(Date.now() + 5000));
+        assert.deepEqual([...(store.forLayout(layout)?.usageRules?.answeredByAltinn ?? [])], ["appOwner"]);
+
+        write(path, ["not", "rules"]);
+        utimesSync(path, new Date(), new Date(Date.now() + 10000));
+        assert.equal(store.forLayout(layout)?.usageRules, undefined);
+    });
+
+    it("reads the files that can name a text id: layouts, footer, option lists and process, from the editor when open", () => {
+        const { app, layout } = makeApp("use-sources");
+        const store = new TextStore();
+        assert.deepEqual(store.textUseSources(app), {
+            layouts: [{ path: layout, text: JSON.stringify({ data: { layout: [] } }, null, 4) }],
+            optionLists: []
+        });
+
+        const footer = write(join(app, "ui", "footer.json"), { footer: [] });
+        write(join(app, "options", "b.json"), "[2]");
+        write(join(app, "options", "a.json"), "[1]");
+        write(join(app, "options", "notes.txt"), "not a list");
+        write(join(app, "config", "process", "process.bpmn"), "<definitions/>");
+        const open = new TextStore({ openDocument: (path) => (path === footer ? { text: "unsaved", version: 1 } : undefined) });
+        const sources = open.textUseSources(app);
+        assert.equal(sources.footer, "unsaved");
+        assert.deepEqual(sources.optionLists, ["[1]", "[2]"]);
+        assert.equal(sources.process, "<definitions/>");
+    });
+
     it("reads the layout set's data model, an object binding's own, and again after it changes", () => {
         const { app } = makeApp("models");
         const layout = write(join(app, "ui", "form", "layouts", "Page.json"), { data: { layout: [] } });

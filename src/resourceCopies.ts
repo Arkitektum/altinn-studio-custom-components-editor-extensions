@@ -80,6 +80,14 @@ export function removalEdits(text: string, indexes: number[]): TextEdit[] {
     return edits;
 }
 
+/** The id string of each entry of the file, in order, or none when the file is not valid JSON of a resource file's shape. */
+export function entryIds(text: string): JsonString[] {
+    return (resourceEntries(text)?.entries ?? []).flatMap((entry) => {
+        const idNode = stringValue(entry, "id");
+        return idNode ? [idNode] : [];
+    });
+}
+
 /** The id string of the entry the offset is in, when it is on that string, or undefined anywhere else. */
 export function entryIdAt(text: string, offset: number): JsonString | undefined {
     return (resourceEntries(text)?.entries ?? [])

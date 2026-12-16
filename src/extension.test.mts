@@ -7,7 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { tmpdir } from "node:os";
 
 import { ExtensionMode, FakeDocument, Position, Range, fake } from "./vscode.fake.ts";
-import { copiedEntryMessage, copiedMessage, removeAllCopiesTitle, removeCopyTitle } from "./presentation.ts";
+import { copiedEntryMessage, copiedMessage, removeAllCopiesTitle, removeCopyTitle, unusedEntryMessage } from "./presentation.ts";
 
 // The extension imports "vscode", which only exists inside the editor. Here it is the fake beside this file.
 registerHooks({
@@ -364,6 +364,57 @@ describe("copies of package texts in the app's resource file", () => {
         fake.listeners.open.forEach((listener) => listener(document));
         await sleep(400);
         assert.equal(fake.diagnostics.has(document.uri.toString()), false);
+    });
+});
+
+describe("unused entries in the app's resource file", () => {
+    it("fades each entry nothing uses, by the package's rules, and redraws when a layout starts naming it", async () => {
+        const rules = join(app, "wwwroot", "altinn-studio-custom-components", "textUsageRules.json");
+        write(rules, { answeredByAltinn: ["appName"], formDataResourceIdPatterns: {} });
+        mkdirSync(join(layoutPath, ".."), { recursive: true });
+        writeFileSync(layoutPath, layoutText);
+        try {
+            const text = JSON.stringify(
+                {
+                    language: "nb",
+                    resources: [
+                        { id: "app.unused", value: "Ubrukt" },
+                        { id: "appName", value: "Appens navn" },
+                        { id: "resource.package.empty", value: "Ikke oppgitt" },
+                        { id: "resource.app.header", value: "Overskrift" }
+                    ]
+                },
+                null,
+                4
+            );
+            const document = new FakeDocument(appTexts, text);
+            fake.documents.push(document);
+            fake.listeners.open.forEach((listener) => listener(document));
+            await sleep(400);
+            const hints = () =>
+                (fake.diagnostics.get(document.uri.toString()) ?? []).map((diagnostic) => [diagnostic.severity, diagnostic.message, diagnostic.tags]);
+            assert.deepEqual(hints(), [
+                [3, copiedEntryMessage("resource.package.empty", "nb"), undefined],
+                [3, unusedEntryMessage("app.unused"), [1]]
+            ]);
+
+            const naming = new FakeDocument(layoutPath, layoutText.replace("resource.app.header", "app.unused"));
+            fake.documents.splice(fake.documents.indexOf(layout), 1, naming);
+            fake.listeners.change.forEach((listener) => listener({ document: naming }));
+            await sleep(400);
+            assert.deepEqual(hints(), [
+                [3, copiedEntryMessage("resource.package.empty", "nb"), undefined],
+                [3, unusedEntryMessage("resource.app.header"), [1]]
+            ]);
+
+            rmSync(rules);
+            fake.listeners.open.forEach((listener) => listener(document));
+            await sleep(400);
+            assert.deepEqual(hints(), [[3, copiedEntryMessage("resource.package.empty", "nb"), undefined]]);
+        } finally {
+            rmSync(rules, { force: true });
+            rmSync(layoutPath, { force: true });
+        }
     });
 });
 

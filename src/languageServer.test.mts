@@ -6,7 +6,14 @@ import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 
 import { LayoutLanguageServer, offsetAt, positionAt } from "./languageServer.ts";
-import { copiedEntryMessage, missingMessage, removeAllCopiesTitle, removeCopyTitle, untranslatedMessage } from "./presentation.ts";
+import {
+    copiedEntryMessage,
+    missingMessage,
+    removeAllCopiesTitle,
+    removeCopyTitle,
+    untranslatedMessage,
+    unusedEntryMessage
+} from "./presentation.ts";
 import type { JsonRpcMessage } from "./jsonRpc.ts";
 
 const root = mkdtempSync(join(tmpdir(), "language-server-"));
@@ -568,6 +575,39 @@ describe("diagnostics", () => {
         const off = new LayoutLanguageServer();
         request(off, "initialize", { initializationOptions: { diagnosticsEnabled: false } });
         assert.deepEqual((request(off, "textDocument/diagnostic", { textDocument: { uri: layoutUri } })?.result as Report).items, []);
+    });
+});
+
+describe("unused entries in the app's resource file", () => {
+    it("fades each entry nothing uses, with the package's rules, and none without them", () => {
+        const original = readFileSync(appTexts, "utf8");
+        const rules = join(app, "wwwroot", "altinn-studio-custom-components", "textUsageRules.json");
+        write(rules, { answeredByAltinn: ["appName"], formDataResourceIdPatterns: {} });
+        write(appTexts, {
+            language: "nb",
+            resources: [
+                { id: "app.unused", value: "Ubrukt" },
+                { id: "appName", value: "Appens navn" }
+            ]
+        });
+        try {
+            const text = readFileSync(appTexts, "utf8");
+            const uri = pathToFileURL(appTexts).href;
+            type Item = { range: { start: never; end: never }; severity: number; message: string; tags?: number[] };
+            const items = () =>
+                (request(new LayoutLanguageServer(), "textDocument/diagnostic", { textDocument: { uri } })?.result as { items: Item[] }).items;
+            const found = items();
+            assert.deepEqual(
+                found.map((item) => [item.severity, item.message, item.tags]),
+                [[4, unusedEntryMessage("app.unused"), [1]]]
+            );
+            assert.equal(text.slice(offsetAt(text, found[0]!.range.start), offsetAt(text, found[0]!.range.end)), '"app.unused"');
+            rmSync(rules);
+            assert.deepEqual(items(), []);
+        } finally {
+            rmSync(rules, { force: true });
+            writeFileSync(appTexts, original);
+        }
     });
 });
 

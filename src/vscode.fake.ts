@@ -85,6 +85,8 @@ export class CodeAction {
 }
 export const DiagnosticSeverity = { Error: 0, Warning: 1, Information: 2, Hint: 3 };
 
+export const DiagnosticTag = { Unnecessary: 1, Deprecated: 2 };
+
 export class CompletionItem {
     readonly label: string | { label: string; description?: string };
     readonly kind: number;
@@ -125,6 +127,7 @@ export class Diagnostic {
     readonly message: string;
     readonly severity: number;
     source?: string;
+    tags?: number[];
     constructor(range: Range, message: string, severity: number) {
         this.range = range;
         this.message = message;

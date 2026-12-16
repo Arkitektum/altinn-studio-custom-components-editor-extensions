@@ -244,6 +244,11 @@ export function copiedEntryMessage(id: string, language: string): string {
     return `The components package has the same ${languageName(language)} text for "${id}", so the app's copy can be removed.`;
 }
 
+/** The hint on an entry of the app's resource file that nothing uses. */
+export function unusedEntryMessage(id: string): string {
+    return `Nothing uses "${id}": no layout, footer, option list or process of the app names it, and Altinn does not read it.`;
+}
+
 /** The quick fix that removes one copied entry. */
 export function removeCopyTitle(id: string): string {
     return `Remove the app's copy of "${id}"`;

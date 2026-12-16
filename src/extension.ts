@@ -18,12 +18,14 @@ import {
     inlinePreviews,
     missingMessage,
     removeAllCopiesTitle,
-    removeCopyTitle
+    removeCopyTitle,
+    unusedEntryMessage
 } from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
 import { checkForUpdate, fetchLatestRelease, vsixAssetName } from "./updateCheck.ts";
 import { entryUsage, referenceIdInLayout, referenceIdInResourceFile, referenceLocations } from "./textUsages.ts";
 import { findCopiedEntries, removalEdits } from "./resourceCopies.ts";
+import { findTextUses, findUnusedEntries } from "./unusedTexts.ts";
 import { planRename, renameRefusal } from "./rename.ts";
 import type { AppTexts } from "./appTexts.ts";
 import type { CopiedEntry } from "./resourceCopies.ts";
@@ -40,6 +42,14 @@ const RESOURCE_SELECTOR: vscode.DocumentSelector = { language: "json", scheme: "
 
 /** The files whose changes change what the layouts show. node_modules is left to the per-request check, since VS Code does not watch it. */
 const TEXT_FILE_GLOBS = ["**/App/config/texts/resource.*.json", "**/App/wwwroot/altinn-studio-custom-components/resource.*.json"];
+/** The app's files that can name a text id, and the package's rules, which decide which of the app's texts are in use. */
+const USE_FILE_GLOBS = [
+    "**/App/ui/**/*.json",
+    "**/App/options/*.json",
+    "**/App/config/process/process.bpmn",
+    "**/App/node_modules/@arkitektum/altinn-studio-custom-components/dist/textUsageRules.json",
+    "**/App/wwwroot/altinn-studio-custom-components/textUsageRules.json"
+];
 
 const CONFIGURATION = "altinnCustomComponents";
 const DIAGNOSTIC_DELAY_MS = 300;
@@ -74,19 +84,27 @@ export function activate(context: vscode.ExtensionContext): void {
                 diagnostics.delete(document.uri);
                 return;
             }
-            const language = findResourceFile(document.uri.fsPath)?.language ?? "";
-            diagnostics.set(
-                document.uri,
-                copies.map((copy) => {
-                    const diagnostic = new vscode.Diagnostic(
-                        rangeOf(document, copy.idNode),
-                        copiedEntryMessage(copy.id, language),
-                        vscode.DiagnosticSeverity.Hint
-                    );
-                    diagnostic.source = "Altinn Custom Components";
+            const file = findResourceFile(document.uri.fsPath);
+            const language = file?.language ?? "";
+            const app = file ? store.forApp(file.appFolder) : undefined;
+            const unused =
+                file && app?.usageRules
+                    ? findUnusedEntries(document.getText(), app.texts, app.usageRules, findTextUses(store.textUseSources(file.appFolder)))
+                    : [];
+            const hint = (node: JsonString, message: string): vscode.Diagnostic => {
+                const diagnostic = new vscode.Diagnostic(rangeOf(document, node), message, vscode.DiagnosticSeverity.Hint);
+                diagnostic.source = "Altinn Custom Components";
+                return diagnostic;
+            };
+            diagnostics.set(document.uri, [
+                ...copies.map((copy) => hint(copy.idNode, copiedEntryMessage(copy.id, language))),
+                ...unused.map((idNode) => {
+                    const diagnostic = hint(idNode, unusedEntryMessage(idNode.value));
+                    // Shown faded, as editors show code nothing uses.
+                    diagnostic.tags = [vscode.DiagnosticTag.Unnecessary];
                     return diagnostic;
                 })
-            );
+            ]);
             return;
         }
         if (!vscode.languages.match(LAYOUT_SELECTOR, document)) {
@@ -118,19 +136,25 @@ export function activate(context: vscode.ExtensionContext): void {
         );
     };
 
+    /** Which entries of the open resource files are in use depends on the app's other files, so a change there redraws them. */
+    const usesChanged = (): void => {
+        vscode.workspace.textDocuments.filter((document) => vscode.languages.match(RESOURCE_SELECTOR, document)).forEach(scheduleDiagnostics);
+    };
+
     /** Everything shown for the open layouts depends on the texts, so a text change redraws all of it. */
     const textsChanged = (): void => {
         inlayHintsChanged.fire();
         vscode.workspace.textDocuments.forEach(scheduleDiagnostics);
     };
 
-    const watchers = TEXT_FILE_GLOBS.map((glob) => {
+    const watch = (glob: string, changed: () => void): vscode.FileSystemWatcher => {
         const watcher = vscode.workspace.createFileSystemWatcher(glob);
-        watcher.onDidChange(textsChanged);
-        watcher.onDidCreate(textsChanged);
-        watcher.onDidDelete(textsChanged);
+        watcher.onDidChange(changed);
+        watcher.onDidCreate(changed);
+        watcher.onDidDelete(changed);
         return watcher;
-    });
+    };
+    const watchers = [...TEXT_FILE_GLOBS.map((glob) => watch(glob, textsChanged)), ...USE_FILE_GLOBS.map((glob) => watch(glob, usesChanged))];
 
     const referenceProvider: vscode.ReferenceProvider = {
         provideReferences(document, position, context) {
@@ -374,6 +398,9 @@ export function activate(context: vscode.ExtensionContext): void {
                 textsChanged();
             } else {
                 scheduleDiagnostics(event.document);
+                if (isUseFile(event.document)) {
+                    usesChanged();
+                }
             }
         }),
         vscode.workspace.onDidCloseTextDocument((document) => {
@@ -493,6 +520,11 @@ class TreeCache {
 
 function isTextFile(document: vscode.TextDocument): boolean {
     return document.uri.scheme === "file" && TEXT_FILE_GLOBS.some((glob) => vscode.languages.match({ pattern: glob }, document) > 0);
+}
+
+/** Whether the document is one of the files {@link USE_FILE_GLOBS} names. */
+function isUseFile(document: vscode.TextDocument): boolean {
+    return document.uri.scheme === "file" && USE_FILE_GLOBS.some((glob) => vscode.languages.match({ pattern: glob }, document) > 0);
 }
 
 /** The whole string, quotes included. */

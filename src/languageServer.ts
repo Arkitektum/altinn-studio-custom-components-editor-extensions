@@ -17,11 +17,13 @@ import {
     missingMessage,
     removeAllCopiesTitle,
     removeCopyTitle,
-    textRows
+    textRows,
+    unusedEntryMessage
 } from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
 import { entryUsage, referenceIdInLayout, referenceIdInResourceFile, referenceLocations } from "./textUsages.ts";
 import { findCopiedEntries, removalEdits } from "./resourceCopies.ts";
+import { findTextUses, findUnusedEntries } from "./unusedTexts.ts";
 import { planRename, renameRefusal } from "./rename.ts";
 import type { BindingDefaults } from "./bindingKeys.ts";
 import type { BindingKeyHover } from "./presentation.ts";
@@ -565,12 +567,21 @@ export class LayoutLanguageServer {
     private diagnostics(uri: string): unknown[] {
         const copies = this.diagnosticsEnabled ? this.copies(uri) : undefined;
         if (copies) {
-            return copies.entries.map((copy) => ({
-                range: { start: positionAt(copies.text, copy.idNode.offset), end: positionAt(copies.text, copy.idNode.offset + copy.idNode.length) },
+            const hint = (node: JsonString, message: string) => ({
+                range: { start: positionAt(copies.text, node.offset), end: positionAt(copies.text, node.offset + node.length) },
                 severity: 4,
                 source: "Altinn Custom Components",
-                message: copiedEntryMessage(copy.id, copies.language)
-            }));
+                message
+            });
+            const app = this.store.forApp(copies.appFolder);
+            const unused = app.usageRules
+                ? findUnusedEntries(copies.text, app.texts, app.usageRules, findTextUses(this.store.textUseSources(copies.appFolder)))
+                : [];
+            return [
+                ...copies.entries.map((copy) => hint(copy.idNode, copiedEntryMessage(copy.id, copies.language))),
+                // Tag 1 is Unnecessary: shown faded, as editors show code nothing uses.
+                ...unused.map((idNode) => ({ ...hint(idNode, unusedEntryMessage(idNode.value)), tags: [1] }))
+            ];
         }
         const layout = this.diagnosticsEnabled ? this.layout(uri) : undefined;
         if (!layout) {
@@ -626,14 +637,19 @@ export class LayoutLanguageServer {
     }
 
     /** An app resource file's text, language and the entries that copy the package, or undefined for any other file. */
-    private copies(uri: string): { text: string; language: string; entries: CopiedEntry[] } | undefined {
+    private copies(uri: string): { text: string; language: string; appFolder: string; entries: CopiedEntry[] } | undefined {
         const path = toPath(uri);
         const file = path ? findResourceFile(path) : undefined;
         const text = path && file ? this.store.readText(path) : undefined;
         if (!file || text === undefined) {
             return undefined;
         }
-        return { text, language: file.language, entries: findCopiedEntries(text, file.language, this.store.forApp(file.appFolder).texts) };
+        return {
+            text,
+            language: file.language,
+            appFolder: file.appFolder,
+            entries: findCopiedEntries(text, file.language, this.store.forApp(file.appFolder).texts)
+        };
     }
 
     /** A layout file's text, its app's texts and the package's resourceBindings defaults, or undefined for any other file. */
