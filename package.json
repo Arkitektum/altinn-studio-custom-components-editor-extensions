@@ -62,7 +62,7 @@
                 "altinnCustomComponents.diagnostics.enabled": {
                     "type": "boolean",
                     "default": true,
-                    "description": "Warn about ids in resourceBindings that neither the app nor the components package has, and hint at ids without a text in some of the app's languages or with an app text that is the package's word for word, in layouts and in the app's resource files."
+                    "description": "Warn about ids in resourceBindings that neither the app nor the components package has and about dataModelBindings paths the data model does not have, hint at ids without a text in some of the app's languages or with an app text that is the package's word for word, in layouts and in the app's resource files, and at entries there that nothing uses."
                 },
                 "altinnCustomComponents.updateCheck.enabled": {
                     "type": "boolean",

@@ -17,6 +17,7 @@ import {
     shortSource,
     shortText,
     textRows,
+    unknownPathMessage,
     untranslatedMessage,
     unusedEntryMessage
 } from "./presentation.ts";
@@ -115,6 +116,12 @@ describe("hoverMarkdown", () => {
     it("escapes a backslash so it cannot unescape the pipe after it", () => {
         const markdown = hoverMarkdown({ id: "a", values: [{ language: "nb", value: "C:\\|x", source: "app" }] }, undefined);
         assert.ok(markdown.includes("| Bokmål | C:\\\\\\|x | App |"), markdown);
+    });
+});
+
+describe("unknownPathMessage", () => {
+    it("names the path and the data model", () => {
+        assert.equal(unknownPathMessage("a.b", "Main"), '"a.b" is not in the Main data model, so the component has nothing to read there.');
     });
 });
 

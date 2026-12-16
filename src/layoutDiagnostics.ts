@@ -1,7 +1,9 @@
 import type { JsonNode, JsonString } from "./jsonTree.ts";
-import { copiedMessage, missingMessage, untranslatedMessage } from "./presentation.ts";
+import { copiedMessage, missingMessage, unknownPathMessage, untranslatedMessage } from "./presentation.ts";
+import { findDataBindings, isUnknownPath } from "./dataModels.ts";
 import { findMissingReferences, findReferences } from "./textReferences.ts";
 import type { AppTexts } from "./appTexts.ts";
+import type { ModelPath } from "./dataModels.ts";
 
 /**
  * What VS Code and the language server mark in a layout:
@@ -11,6 +13,7 @@ import type { AppTexts } from "./appTexts.ts";
  *   the package. An empty text counts as a text.
  * - a hint on each known id whose app text is exactly the package's in one or more languages, since the app's copy can
  *   be removed and the package's text used instead
+ * - a warning on each `dataModelBindings` path the data model does not have, when the model is found
  */
 export interface LayoutDiagnostic {
     node: JsonString;
@@ -18,13 +21,24 @@ export interface LayoutDiagnostic {
     message: string;
 }
 
-/** The layout's warnings and hints, in document order. */
-export function layoutDiagnostics(root: JsonNode | undefined, texts: AppTexts): LayoutDiagnostic[] {
-    const warnings: LayoutDiagnostic[] = findMissingReferences(root, (id) => texts.get(id) !== undefined).map((reference) => ({
+/** The data model a binding reads: the layout's own, or the one an object binding names. Undefined when it is not found. */
+export type ModelLookup = (dataType: string | undefined) => { dataType: string; paths: ModelPath[] } | undefined;
+
+/** The layout's warnings and hints, in document order. Without `models`, bindings are not checked. */
+export function layoutDiagnostics(root: JsonNode | undefined, texts: AppTexts, models?: ModelLookup): LayoutDiagnostic[] {
+    const missing: LayoutDiagnostic[] = findMissingReferences(root, (id) => texts.get(id) !== undefined).map((reference) => ({
         node: reference.node,
         severity: "warning",
         message: missingMessage(reference.node.value)
     }));
+    const unknownPaths: LayoutDiagnostic[] = (models ? findDataBindings(root) : []).flatMap((binding) => {
+        // A path being typed is not judged until its string is closed.
+        const model = binding.kind === "field" && binding.node.closed ? models?.(binding.dataType) : undefined;
+        return model && isUnknownPath(binding.node.value, model.paths)
+            ? [{ node: binding.node, severity: "warning" as const, message: unknownPathMessage(binding.node.value, model.dataType) }]
+            : [];
+    });
+    const warnings = [...missing, ...unknownPaths];
     const hints: LayoutDiagnostic[] = findReferences(root).flatMap((reference) => {
         const info = texts.get(reference.node.value);
         if (!info) {

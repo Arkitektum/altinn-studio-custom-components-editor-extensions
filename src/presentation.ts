@@ -282,6 +282,11 @@ export function entryHoverMarkdown(info: TextInfo, layouts: string[], packageVer
 }
 
 /** The hover for an id neither source has, written where the components package reads it. */
+/** The warning on a `dataModelBindings` path the data model does not have. */
+export function unknownPathMessage(path: string, dataType: string): string {
+    return `"${path}" is not in the ${dataType} data model, so the component has nothing to read there.`;
+}
+
 export function missingMessage(id: string): string {
     return `"${id}" is not in the app's texts or in the components package, so the component shows nothing or the id itself.`;
 }

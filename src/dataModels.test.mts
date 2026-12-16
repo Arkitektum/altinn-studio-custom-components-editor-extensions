@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { findDataBindingAt, layoutDataType, modelPaths, parseModel } from "./dataModels.ts";
+import { findDataBindingAt, findDataBindings, isUnknownPath, layoutDataType, modelPaths, parseModel } from "./dataModels.ts";
 import { parseJsonTree } from "./jsonTree.ts";
 
 /** A model in the shape Altinn Studio writes from an XSD: the root type behind `oneOf`, the rest in `$defs`. */
@@ -138,6 +138,81 @@ describe("findDataBindingAt", () => {
         assert.equal(at('"in.binding.array"'), undefined);
         assert.equal(at('"too.deep"'), undefined);
         assert.equal(findDataBindingAt(undefined, 0), undefined);
+    });
+});
+
+describe("findDataBindings", () => {
+    it("finds every path and data type in dataModelBindings, in document order, and nothing elsewhere", () => {
+        const text = JSON.stringify({
+            data: {
+                layout: [
+                    {
+                        id: "a",
+                        dataModelBindings: { simpleBinding: "a.b", data: { dataType: "Other", field: "c" } },
+                        textResourceBindings: { title: "x.y" }
+                    },
+                    { id: "b", dataModelBindings: { list: ["not.a.binding"] } }
+                ]
+            }
+        });
+        assert.deepEqual(
+            findDataBindings(parseJsonTree(text)).map((binding) => [binding.node.value, binding.kind, binding.dataType]),
+            [
+                ["a.b", "field", undefined],
+                ["Other", "dataType", undefined],
+                ["c", "field", "Other"]
+            ]
+        );
+        assert.deepEqual(findDataBindings(undefined), []);
+    });
+});
+
+describe("isUnknownPath", () => {
+    const paths = [
+        { path: "skjema", type: "object" },
+        { path: "skjema.navn", type: "string" },
+        { path: "skjema.adresse", type: "object" },
+        { path: "eiendom", type: "list of object" },
+        { path: "eiendom.nummer", type: "number" },
+        { path: "eiendom.flag", type: "boolean" },
+        { path: "eiendom.tall", type: "integer" },
+        { path: "fri", type: "value" }
+    ];
+
+    it("knows the model's paths, with or without an index", () => {
+        for (const path of ["skjema", "skjema.navn", "eiendom.nummer", "eiendom[0].nummer", "eiendom[{0}]"]) {
+            assert.equal(isUnknownPath(path, paths), false, path);
+        }
+    });
+
+    it("finds a first step the model does not have, a missing property of a followed section, and a step past a plain value", () => {
+        for (const path of [
+            "ukjent",
+            "ukjent.navn",
+            "skjema.ukjent",
+            "skjema.ukjent.mer",
+            "skjema.navn.mer",
+            "eiendom[0].ukjent",
+            "eiendom.nummer.x",
+            "eiendom.flag.x",
+            "eiendom.tall.x"
+        ]) {
+            assert.equal(isUnknownPath(path, paths), true, path);
+        }
+    });
+
+    it("does not judge below a section the list does not follow, or under a value of no known type", () => {
+        // skjema.adresse has no paths below it: a type met again on its own path, or the depth limit.
+        assert.equal(isUnknownPath("skjema.adresse.gate", paths), false);
+        assert.equal(isUnknownPath("fri.x", paths), false);
+    });
+
+    it("does not judge an empty path, or any path when the list reached its cap", () => {
+        assert.equal(isUnknownPath("", paths), false);
+        assert.equal(isUnknownPath("[0]", paths), false);
+        const capped = Array.from({ length: 20000 }, (_, index) => ({ path: `p${index}`, type: "string" }));
+        assert.equal(isUnknownPath("ukjent", capped), false);
+        assert.equal(isUnknownPath("ukjent", capped.slice(1)), true);
     });
 });
 

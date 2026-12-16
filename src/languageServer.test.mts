@@ -11,6 +11,7 @@ import {
     missingMessage,
     removeAllCopiesTitle,
     removeCopyTitle,
+    unknownPathMessage,
     untranslatedMessage,
     unusedEntryMessage
 } from "./presentation.ts";
@@ -325,6 +326,32 @@ describe("completion in dataModelBindings", () => {
                 ["Main", "Other"]
             );
             assert.equal(logged.at(-1), "completion in Bound.json: 2 rows");
+        } finally {
+            rmSync(join(app, "ui", "layout-sets.json"));
+            rmSync(join(app, "models"), { recursive: true });
+        }
+    });
+});
+
+describe("unknown dataModelBindings paths", () => {
+    it("warns on a path the layout set's model does not have", () => {
+        write(join(app, "ui", "layout-sets.json"), { sets: [{ id: "form", dataType: "Main" }] });
+        write(join(app, "models", "Main.schema.json"), { properties: { skjema: { properties: { navn: { type: "string" } } } } });
+        try {
+            const text = JSON.stringify({
+                data: { layout: [{ id: "a", dataModelBindings: { simpleBinding: "skjema.ukjent", known: "skjema.navn" } }] }
+            });
+            const uri = pathToFileURL(join(app, "ui", "form", "layouts", "Bound.json")).href;
+            const server = new LayoutLanguageServer();
+            server.handle({ jsonrpc: "2.0", method: "textDocument/didOpen", params: { textDocument: { uri, text, version: 1 } } });
+            const report = request(server, "textDocument/diagnostic", { textDocument: { uri } })?.result as {
+                items: { range: { start: never; end: never }; severity: number; message: string }[];
+            };
+            assert.deepEqual(
+                report.items.map((item) => [item.severity, item.message]),
+                [[2, unknownPathMessage("skjema.ukjent", "Main")]]
+            );
+            assert.equal(text.slice(offsetAt(text, report.items[0]!.range.start), offsetAt(text, report.items[0]!.range.end)), '"skjema.ukjent"');
         } finally {
             rmSync(join(app, "ui", "layout-sets.json"));
             rmSync(join(app, "models"), { recursive: true });

@@ -1,5 +1,5 @@
 import { after, before, beforeEach, describe, it, mock } from "node:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { registerHooks } from "node:module";
@@ -7,7 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { tmpdir } from "node:os";
 
 import { ExtensionMode, FakeDocument, Position, Range, fake } from "./vscode.fake.ts";
-import { copiedEntryMessage, copiedMessage, removeAllCopiesTitle, removeCopyTitle, unusedEntryMessage } from "./presentation.ts";
+import { copiedEntryMessage, copiedMessage, removeAllCopiesTitle, removeCopyTitle, unknownPathMessage, unusedEntryMessage } from "./presentation.ts";
 
 // The extension imports "vscode", which only exists inside the editor. Here it is the fake beside this file.
 registerHooks({
@@ -414,6 +414,35 @@ describe("unused entries in the app's resource file", () => {
         } finally {
             rmSync(rules, { force: true });
             rmSync(layoutPath, { force: true });
+        }
+    });
+});
+
+describe("unknown dataModelBindings paths", () => {
+    it("warns on a path the layout set's model does not have, and redraws when the model changes", async () => {
+        write(join(app, "ui", "layout-sets.json"), { sets: [{ id: "form", dataType: "Main" }] });
+        const model = join(app, "models", "Main.schema.json");
+        write(model, { properties: { skjema: { properties: { navn: { type: "string" } } } } });
+        try {
+            const text = JSON.stringify({
+                data: { layout: [{ id: "a", dataModelBindings: { simpleBinding: "skjema.ukjent", known: "skjema.navn" } }] }
+            });
+            const document = new FakeDocument(join(app, "ui", "form", "layouts", "Bound.json"), text);
+            fake.documents.push(document);
+            fake.listeners.open.forEach((listener) => listener(document));
+            await sleep(400);
+            const warnings = () =>
+                (fake.diagnostics.get(document.uri.toString()) ?? []).map((diagnostic) => [diagnostic.severity, diagnostic.message]);
+            assert.deepEqual(warnings(), [[1, unknownPathMessage("skjema.ukjent", "Main")]]);
+
+            write(model, { properties: { skjema: { properties: { navn: { type: "string" }, ukjent: { type: "string" } } } } });
+            utimesSync(model, new Date(), new Date(Date.now() + 5000));
+            fake.watchers.find((watcher) => watcher.glob === "**/App/models/*.schema.json")?.fire("change");
+            await sleep(400);
+            assert.deepEqual(warnings(), []);
+        } finally {
+            rmSync(join(app, "ui", "layout-sets.json"));
+            rmSync(join(app, "models"), { recursive: true });
         }
     });
 });

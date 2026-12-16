@@ -1,5 +1,5 @@
-import type { JsonNode, JsonObject, JsonString } from "./jsonTree.ts";
-import { findLocationAt } from "./jsonTree.ts";
+import type { JsonLocation, JsonNode, JsonObject, JsonString } from "./jsonTree.ts";
+import { findLocationAt, visitStrings } from "./jsonTree.ts";
 
 /**
  * The data model side of a layout: which string is a `dataModelBindings` path or data type, and which paths the app's
@@ -68,7 +68,55 @@ export function modelPaths(schema: unknown): ModelPath[] {
 /** The `dataModelBindings` string at the offset, or undefined when the offset is not in one. */
 export function findDataBindingAt(root: JsonNode | undefined, offset: number): DataBinding | undefined {
     const location = findLocationAt(root, offset);
-    if (!location || location.isKey || location.node.type !== "string") {
+    return location ? dataBindingOf(location) : undefined;
+}
+
+/** Every `dataModelBindings` string in the layout, in document order. */
+export function findDataBindings(root: JsonNode | undefined): DataBinding[] {
+    const bindings: DataBinding[] = [];
+    visitStrings(root, (location) => {
+        const binding = dataBindingOf(location);
+        if (binding) {
+            bindings.push(binding);
+        }
+    });
+    return bindings;
+}
+
+/**
+ * Whether a binding's path is certainly not in the model. The list of paths can stop short, at a type that contains
+ * itself, at the depth limit or at the cap on paths, so a path is only unknown where the list says so: its first step is
+ * not a property at the top, the nearest path above it that the model has was followed and has no such property, or it
+ * goes on from a plain value. An index (`eiendom[0]`) is left out, as the paths have none. An empty path is not judged.
+ */
+export function isUnknownPath(binding: string, paths: ModelPath[]): boolean {
+    const path = binding.replace(/\[[^\]]*\]/g, "");
+    if (path === "" || paths.length >= MAX_PATHS) {
+        return false;
+    }
+    const types: Map<string, string> = new Map(paths.map((entry) => [entry.path, entry.type]));
+    if (types.has(path)) {
+        return false;
+    }
+    const steps = path.split(".");
+    for (let length = steps.length - 1; length > 0; length--) {
+        const parent = steps.slice(0, length).join(".");
+        const type = types.get(parent);
+        if (type === undefined) {
+            continue;
+        }
+        const followed = paths.some((entry) => entry.path.startsWith(`${parent}.`));
+        return followed || PLAIN_TYPES.has(type);
+    }
+    return true;
+}
+
+/** The types of a value a path cannot go on from. */
+const PLAIN_TYPES = new Set(["string", "number", "integer", "boolean"]);
+
+/** The binding the string at the location is, or undefined when it is not one. */
+function dataBindingOf(location: JsonLocation): DataBinding | undefined {
+    if (location.isKey || location.node.type !== "string") {
         return undefined;
     }
     const { ancestors, path } = location;

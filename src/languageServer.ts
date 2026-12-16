@@ -588,7 +588,8 @@ export class LayoutLanguageServer {
             return [];
         }
         const { text, texts } = layout;
-        return layoutDiagnostics(parseJsonTree(text), texts).map((problem) => ({
+        const path = toPath(uri)!;
+        return layoutDiagnostics(parseJsonTree(text), texts, (dataType) => this.store.modelFor(path, dataType)).map((problem) => ({
             range: { start: positionAt(text, problem.node.offset), end: positionAt(text, problem.node.offset + problem.node.length) },
             severity: problem.severity === "warning" ? 2 : 4,
             source: "Altinn Custom Components",

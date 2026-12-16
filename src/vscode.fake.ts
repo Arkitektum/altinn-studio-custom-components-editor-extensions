@@ -245,6 +245,8 @@ export const fake = {
     messages: [] as { kind: "information" | "error"; message: string; actions: string[] }[],
     answers: [] as (string | undefined)[],
     opened: [] as string[],
+    /** Each file watcher made, with its glob, and a way to tell its listeners a file changed. */
+    watchers: [] as { glob: string; fire(kind: "change" | "create" | "delete"): void }[],
     listeners: {
         open: [] as Listener<FakeDocument>[],
         change: [] as Listener<{ document: FakeDocument }>[],
@@ -269,6 +271,7 @@ export const fake = {
         this.answers = [];
         this.opened = [];
         this.listeners = { open: [], change: [], close: [], configuration: [] };
+        this.watchers = [];
     }
 };
 
@@ -321,12 +324,16 @@ export const workspace = {
             return full in fake.settings ? fake.settings[full] : defaultValue;
         }
     }),
-    createFileSystemWatcher: () => ({
-        onDidChange: () => disposable,
-        onDidCreate: () => disposable,
-        onDidDelete: () => disposable,
-        dispose: () => undefined
-    }),
+    createFileSystemWatcher: (glob: string) => {
+        const listeners: Record<"change" | "create" | "delete", (() => void)[]> = { change: [], create: [], delete: [] };
+        fake.watchers.push({ glob, fire: (kind) => listeners[kind].forEach((listener) => listener()) });
+        return {
+            onDidChange: (listener: () => void) => (listeners.change.push(listener), disposable),
+            onDidCreate: (listener: () => void) => (listeners.create.push(listener), disposable),
+            onDidDelete: (listener: () => void) => (listeners.delete.push(listener), disposable),
+            dispose: () => undefined
+        };
+    },
     onDidOpenTextDocument: (listener: Listener<FakeDocument>) => (fake.listeners.open.push(listener), disposable),
     onDidChangeTextDocument: (listener: Listener<{ document: FakeDocument }>) => (fake.listeners.change.push(listener), disposable),
     onDidCloseTextDocument: (listener: Listener<FakeDocument>) => (fake.listeners.close.push(listener), disposable),

@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { copiedMessage, missingMessage, untranslatedMessage } from "./presentation.ts";
+import { copiedMessage, missingMessage, unknownPathMessage, untranslatedMessage } from "./presentation.ts";
 import type { ResourceFile } from "./appTexts.ts";
 import { buildAppTexts } from "./appTexts.ts";
 import { layoutDiagnostics } from "./layoutDiagnostics.ts";
@@ -87,6 +87,55 @@ describe("layoutDiagnostics", () => {
 
     it("finds nothing in an empty document", () => {
         assert.deepEqual(layoutDiagnostics(undefined, texts), []);
+    });
+});
+
+describe("layoutDiagnostics on dataModelBindings", () => {
+    const bound = JSON.stringify({
+        data: {
+            layout: [
+                {
+                    id: "a",
+                    type: "Custom",
+                    tagName: "custom-x",
+                    dataModelBindings: {
+                        simpleBinding: "skjema.ukjent",
+                        known: "skjema.navn",
+                        other: { dataType: "Other", field: "annet.ukjent" },
+                        lost: { dataType: "Missing", field: "hva.som.helst" }
+                    }
+                }
+            ]
+        }
+    });
+    const models = (dataType: string | undefined) =>
+        dataType === undefined
+            ? {
+                  dataType: "Main",
+                  paths: [
+                      { path: "skjema", type: "object" },
+                      { path: "skjema.navn", type: "string" }
+                  ]
+              }
+            : dataType === "Other"
+              ? { dataType: "Other", paths: [{ path: "annet", type: "string" }] }
+              : undefined;
+
+    it("warns on each path its model does not have, naming the model, and skips a model that is not found", () => {
+        const found = layoutDiagnostics(parseJsonTree(bound), texts, models);
+        assert.deepEqual(
+            found.map((problem) => [problem.severity, problem.node.value, problem.message]),
+            [
+                ["warning", "skjema.ukjent", unknownPathMessage("skjema.ukjent", "Main")],
+                ["warning", "annet.ukjent", unknownPathMessage("annet.ukjent", "Other")]
+            ]
+        );
+    });
+
+    it("checks no bindings without models, and none still being typed", () => {
+        assert.deepEqual(layoutDiagnostics(parseJsonTree(bound), texts), []);
+        const open = '{"data":{"layout":[{"id":"a","dataModelBindings":{"simpleBinding":"skjema.ukj';
+        assert.deepEqual(layoutDiagnostics(parseJsonTree(open), texts, models), []);
     });
 });
 

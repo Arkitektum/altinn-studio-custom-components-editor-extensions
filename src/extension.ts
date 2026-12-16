@@ -42,6 +42,8 @@ const RESOURCE_SELECTOR: vscode.DocumentSelector = { language: "json", scheme: "
 
 /** The files whose changes change what the layouts show. node_modules is left to the per-request check, since VS Code does not watch it. */
 const TEXT_FILE_GLOBS = ["**/App/config/texts/resource.*.json", "**/App/wwwroot/altinn-studio-custom-components/resource.*.json"];
+/** The files that decide which data model a layout's bindings read, and the models themselves. */
+const MODEL_FILE_GLOBS = ["**/App/models/*.schema.json", "**/App/ui/layout-sets.json", "**/App/config/applicationmetadata.json"];
 /** The app's files that can name a text id, and the package's rules, which decide which of the app's texts are in use. */
 const USE_FILE_GLOBS = [
     "**/App/ui/**/*.json",
@@ -115,7 +117,7 @@ export function activate(context: vscode.ExtensionContext): void {
             diagnostics.delete(document.uri);
             return;
         }
-        const found = layoutDiagnostics(trees.get(document), texts).map((problem) => {
+        const found = layoutDiagnostics(trees.get(document), texts, (dataType) => store.modelFor(document.uri.fsPath, dataType)).map((problem) => {
             const severity = problem.severity === "warning" ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Hint;
             const diagnostic = new vscode.Diagnostic(rangeOf(document, problem.node), problem.message, severity);
             diagnostic.source = "Altinn Custom Components";
@@ -154,7 +156,15 @@ export function activate(context: vscode.ExtensionContext): void {
         watcher.onDidDelete(changed);
         return watcher;
     };
-    const watchers = [...TEXT_FILE_GLOBS.map((glob) => watch(glob, textsChanged)), ...USE_FILE_GLOBS.map((glob) => watch(glob, usesChanged))];
+    /** The open layouts' bindings are checked against the data models, so a change to one redraws them. */
+    const modelsChanged = (): void => {
+        vscode.workspace.textDocuments.filter((document) => vscode.languages.match(LAYOUT_SELECTOR, document)).forEach(scheduleDiagnostics);
+    };
+    const watchers = [
+        ...TEXT_FILE_GLOBS.map((glob) => watch(glob, textsChanged)),
+        ...USE_FILE_GLOBS.map((glob) => watch(glob, usesChanged)),
+        ...MODEL_FILE_GLOBS.map((glob) => watch(glob, modelsChanged))
+    ];
 
     const referenceProvider: vscode.ReferenceProvider = {
         provideReferences(document, position, context) {
