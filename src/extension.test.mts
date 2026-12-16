@@ -1,4 +1,4 @@
-import { after, before, beforeEach, describe, it } from "node:test";
+import { after, before, beforeEach, describe, it, mock } from "node:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -6,7 +6,7 @@ import { registerHooks } from "node:module";
 import { setTimeout as sleep } from "node:timers/promises";
 import { tmpdir } from "node:os";
 
-import { FakeDocument, Position, Range, fake } from "./vscode.fake.ts";
+import { ExtensionMode, FakeDocument, Position, Range, fake } from "./vscode.fake.ts";
 import { copiedEntryMessage, copiedMessage, removeAllCopiesTitle, removeCopyTitle } from "./presentation.ts";
 
 // The extension imports "vscode", which only exists inside the editor. Here it is the fake beside this file.
@@ -458,5 +458,47 @@ describe("diagnostics", () => {
         fake.listeners.open.forEach((listener) => listener(layout));
         await sleep(400);
         assert.equal(fake.diagnostics.has(layout.uri.toString()), false);
+    });
+});
+
+describe("update check", () => {
+    /** Activates in the given mode, lets the startup delay pass, and returns the URLs fetched. */
+    async function fetchedAfterStartup(extensionMode: number, settings: Record<string, unknown> = {}): Promise<string[]> {
+        fake.reset();
+        fake.settings = settings;
+        const fetched: string[] = [];
+        const realFetch = globalThis.fetch;
+        globalThis.fetch = (async (url: string) => (fetched.push(String(url)), new Response("{}", { status: 404 }))) as typeof fetch;
+        mock.timers.enable({ apis: ["setTimeout"] });
+        const subscriptions: { dispose(): void }[] = [];
+        try {
+            extension.activate({
+                subscriptions,
+                extensionMode,
+                extension: { packageJSON: { version: "1.2.0" } },
+                globalState: { get: () => undefined, update: async () => undefined }
+            } as never);
+            mock.timers.tick(10_000);
+            await sleep(0);
+        } finally {
+            mock.timers.reset();
+            subscriptions.forEach((subscription) => subscription.dispose());
+            globalThis.fetch = realFetch;
+        }
+        return fetched;
+    }
+
+    it("registers the Check for Updates command", () => {
+        assert.equal(typeof fake.commands.get("altinnCustomComponents.checkForUpdates"), "function");
+    });
+
+    it("checks GitHub at startup in an installed extension, not when it runs from source", async () => {
+        assert.equal((await fetchedAfterStartup(ExtensionMode.Production)).length, 1);
+        assert.deepEqual(await fetchedAfterStartup(ExtensionMode.Development), []);
+        assert.deepEqual(await fetchedAfterStartup(ExtensionMode.Test), []);
+    });
+
+    it("can be switched off", async () => {
+        assert.deepEqual(await fetchedAfterStartup(ExtensionMode.Production, { "altinnCustomComponents.updateCheck.enabled": false }), []);
     });
 });

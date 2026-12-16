@@ -47,7 +47,13 @@ The extension is not on the Marketplace. Each release has a `.vsix` file attache
 
 On a Mac the `code` command is not there until you run **Shell Command: Install 'code' command in PATH** from the Command Palette in VS Code. Installing from the Extensions view works without it.
 
-VS Code 1.100 or later is needed. A newer release is installed the same way, over the old one.
+VS Code 1.100 or later is needed.
+
+### Updates
+
+VS Code does not update an extension installed from a file, so the extension looks for a newer release itself. Once a day, 10 seconds after VS Code starts, it asks GitHub for the latest release. If it is newer, a message offers to install it, to open its release notes, or to skip that version. **Install** downloads the release's `.vsix` and installs it over the old one, then offers to reload the window. **Altinn Custom Components: Check for Updates** in the Command Palette checks at once, also for a skipped version, and says when there is nothing newer. Pre-releases are never offered.
+
+Turn the daily check off with `altinnCustomComponents.updateCheck.enabled`. A newer release can also be installed by hand, the same way as the first one.
 
 ## Settings
 
@@ -57,6 +63,7 @@ VS Code 1.100 or later is needed. A newer release is installed the same way, ove
 | `altinnCustomComponents.inlinePreview.enabled`   | `true`  | Show the text after each id.                                                                                                                             |
 | `altinnCustomComponents.inlinePreview.maxLength` | `40`    | Cut the inline preview to this many characters.                                                                                                          |
 | `altinnCustomComponents.diagnostics.enabled`     | `true`  | Warn about unknown ids in `resourceBindings`, and hint at ids missing a language or copied from the package, in layouts and in the app's resource files. |
+| `altinnCustomComponents.updateCheck.enabled`     | `true`  | Look for a newer release on GitHub once a day and offer to install it.                                                                                   |
 
 VS Code's own `editor.inlayHints.enabled` also switches the inline preview off, or shows it only while a key is held.
 

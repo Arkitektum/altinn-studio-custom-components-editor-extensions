@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 
 import type { JsonNode, JsonString } from "./jsonTree.ts";
+import type { Release, UpdateHost } from "./updateCheck.ts";
 import { TEXT_ID_PATTERN, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
 import { TextStore, findResourceFile } from "./textStore.ts";
 import {
@@ -16,6 +17,7 @@ import {
     removeCopyTitle
 } from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
+import { checkForUpdate, fetchLatestRelease, vsixAssetName } from "./updateCheck.ts";
 import { findCopiedEntries, removalEdits } from "./resourceCopies.ts";
 import { planRename, renameRefusal } from "./rename.ts";
 import type { AppTexts } from "./appTexts.ts";
@@ -36,7 +38,8 @@ const TEXT_FILE_GLOBS = ["**/App/config/texts/resource.*.json", "**/App/wwwroot/
 
 const CONFIGURATION = "altinnCustomComponents";
 const DIAGNOSTIC_DELAY_MS = 300;
-/** How much of each text a completion row shows. The selected item's details show all of it. */
+/** How long after startup the update check waits, so it does not compete with opening the workspace. */
+const UPDATE_CHECK_DELAY_MS = 10_000;
 
 export function activate(context: vscode.ExtensionContext): void {
     const store = new TextStore({
@@ -334,9 +337,80 @@ export function activate(context: vscode.ExtensionContext): void {
     );
 
     vscode.workspace.textDocuments.forEach(scheduleDiagnostics);
+    startUpdateChecks(context);
 }
 
 export function deactivate(): void {}
+
+/**
+ * An extension installed from a .vsix gets no updates from VS Code, so it looks for a newer GitHub release itself: once a
+ * day at startup, and whenever the "Check for Updates" command runs. Not when it runs from source (development or tests).
+ */
+function startUpdateChecks(context: vscode.ExtensionContext): void {
+    const currentVersion = String((context.extension?.packageJSON as { version?: unknown } | undefined)?.version ?? "");
+    const host = updateHost(context);
+    context.subscriptions.push(vscode.commands.registerCommand(`${CONFIGURATION}.checkForUpdates`, () => checkForUpdate(host, currentVersion, true)));
+    if (context.extensionMode !== vscode.ExtensionMode.Production) {
+        return;
+    }
+    const timer = setTimeout(() => {
+        if (vscode.workspace.getConfiguration(CONFIGURATION).get("updateCheck.enabled", true)) {
+            void checkForUpdate(host, currentVersion, false);
+        }
+    }, UPDATE_CHECK_DELAY_MS);
+    context.subscriptions.push({ dispose: () => clearTimeout(timer) });
+}
+
+function updateHost(context: vscode.ExtensionContext): UpdateHost {
+    return {
+        now: () => Date.now(),
+        getState: (key) => context.globalState.get(key),
+        setState: (key, value) => context.globalState.update(key, value),
+        latestRelease: () => fetchLatestRelease(),
+        ask: (message, ...actions) => vscode.window.showInformationMessage(message, ...actions),
+        install: (release) => installRelease(context, release),
+        open: (url) => void vscode.env.openExternal(vscode.Uri.parse(url))
+    };
+}
+
+/** Downloads the release's .vsix into the extension's own storage and installs it over this version, as "Install from VSIX..." would. */
+async function installRelease(context: vscode.ExtensionContext, release: Release): Promise<void> {
+    try {
+        await vscode.window.withProgress(
+            { location: vscode.ProgressLocation.Notification, title: `Installing Altinn Custom Components ${release.version}` },
+            async () => {
+                const response = await fetch(release.vsixUrl, { signal: AbortSignal.timeout(60_000) });
+                if (!response.ok) {
+                    throw new Error(`the download answered ${response.status}`);
+                }
+                await vscode.workspace.fs.createDirectory(context.globalStorageUri);
+                const file = vscode.Uri.joinPath(context.globalStorageUri, vsixAssetName(release.version));
+                await vscode.workspace.fs.writeFile(file, new Uint8Array(await response.arrayBuffer()));
+                try {
+                    await vscode.commands.executeCommand("workbench.extensions.installExtension", file);
+                } finally {
+                    await vscode.workspace.fs.delete(file).then(undefined, () => undefined);
+                }
+            }
+        );
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const choice = await vscode.window.showErrorMessage(
+            `Could not install Altinn Custom Components ${release.version}: ${message}`,
+            "Open release"
+        );
+        if (choice) {
+            void vscode.env.openExternal(vscode.Uri.parse(release.pageUrl));
+        }
+        return;
+    }
+    const reload = "Reload Window";
+    if (
+        (await vscode.window.showInformationMessage(`Altinn Custom Components ${release.version} is installed. Reload to use it.`, reload)) === reload
+    ) {
+        await vscode.commands.executeCommand("workbench.action.reloadWindow");
+    }
+}
 
 /** Parses each layout once per version, since every provider asks for the same tree. */
 class TreeCache {

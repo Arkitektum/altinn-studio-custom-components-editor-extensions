@@ -225,6 +225,7 @@ export const fake = {
         };
     }[],
     diagnostics: new Map() as Map<string, Diagnostic[]>,
+    commands: new Map() as Map<string, (...args: unknown[]) => unknown>,
     listeners: {
         open: [] as Listener<FakeDocument>[],
         change: [] as Listener<{ document: FakeDocument }>[],
@@ -241,6 +242,7 @@ export const fake = {
         this.rename = [];
         this.codeActions = [];
         this.diagnostics.clear();
+        this.commands.clear();
         this.listeners = { open: [], change: [], close: [], configuration: [] };
     }
 };
@@ -303,4 +305,10 @@ export const workspace = {
         fake.listeners.configuration.push(listener),
         disposable
     )
+};
+
+export const ExtensionMode = { Production: 1, Development: 2, Test: 3 };
+
+export const commands = {
+    registerCommand: (id: string, callback: (...args: unknown[]) => unknown) => (fake.commands.set(id, callback), disposable)
 };
