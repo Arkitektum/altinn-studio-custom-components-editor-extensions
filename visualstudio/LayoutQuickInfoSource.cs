@@ -8,7 +8,10 @@ using Microsoft.VisualStudio.Text;
 using Microsoft.VisualStudio.Utilities;
 using Newtonsoft.Json.Linq;
 
-/// <summary>The hover on a text id in a layout: what it says in each of the app's languages, and where each text comes from.</summary>
+/// <summary>
+/// The hover on a text id in a layout, or on an entry's id in one of the app's resource files: what it says in each of
+/// the app's languages and where each text comes from, and in a resource file the layouts that name it.
+/// </summary>
 [Export(typeof(IAsyncQuickInfoSourceProvider))]
 [Name("Altinn Custom Components text ids")]
 [ContentType("JSON")]
@@ -36,7 +39,7 @@ internal sealed class LayoutQuickInfoSource : IAsyncQuickInfoSource
     {
         string? path = LayoutFiles.PathOf(this.buffer);
         SnapshotPoint? trigger = session.GetTriggerPoint(this.buffer.CurrentSnapshot);
-        if (!LayoutFiles.IsLayout(path) || trigger is null)
+        if (!(LayoutFiles.IsLayout(path) || LayoutFiles.IsAppResource(path)) || trigger is null)
         {
             return null;
         }

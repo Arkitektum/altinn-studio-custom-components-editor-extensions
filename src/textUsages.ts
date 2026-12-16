@@ -1,6 +1,7 @@
+import type { AppTexts, TextInfo } from "./appTexts.ts";
+import type { JsonNode, JsonString } from "./jsonTree.ts";
+import { basename, dirname } from "node:path";
 import { findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
-import type { AppTexts } from "./appTexts.ts";
-import type { JsonNode } from "./jsonTree.ts";
 import { definitionTargets } from "./appTexts.ts";
 import { entryIdAt } from "./resourceCopies.ts";
 import { parseJsonTree } from "./jsonTree.ts";
@@ -63,4 +64,31 @@ export function referenceIdInLayout(tree: JsonNode | undefined, offset: number, 
 /** The id of the entry in an app's resource file whose id string the offset is on, or undefined. */
 export function referenceIdInResourceFile(text: string, offset: number): string | undefined {
     return entryIdAt(text, offset)?.value;
+}
+
+/**
+ * A layout's name for a list: its file name and layout set, `Page.json (form)`, or only the file name for an app without
+ * layout sets, whose layouts are directly in `App/ui/layouts`.
+ */
+export function layoutLabel(path: string): string {
+    const set = basename(dirname(dirname(path)));
+    return set === "ui" ? basename(path) : `${basename(path)} (${set})`;
+}
+
+/** An entry in an app's resource file, for its hover: its id string, what the id says, and the layouts that name it. */
+export interface EntryUsage {
+    idNode: JsonString;
+    info: TextInfo;
+    /** {@link layoutLabel} of each layout that names the id, each once, in the layouts' order. */
+    layouts: string[];
+}
+
+/** The entry whose id string the offset is on, or undefined anywhere else and in a file that is not valid JSON. */
+export function entryUsage(text: string, offset: number, texts: AppTexts, layouts: { path: string; text: string }[]): EntryUsage | undefined {
+    const idNode = entryIdAt(text, offset);
+    const info = idNode ? texts.get(idNode.value) : undefined;
+    if (!idNode || !info) {
+        return undefined;
+    }
+    return { idNode, info, layouts: [...new Set(layoutUsages(idNode.value, layouts).map((usage) => layoutLabel(usage.path)))] };
 }

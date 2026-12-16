@@ -260,6 +260,22 @@ function listLanguages(languages: string[], conjunction: "and" | "or"): string {
     return names.length > 1 ? `${names.slice(0, -1).join(", ")} ${conjunction} ${names[names.length - 1]}` : (names[0] ?? "");
 }
 
+/**
+ * Which layouts name an entry's id, under its hover in a resource file. Only layouts are counted, so a text with none can
+ * still be used elsewhere, as a page name for one.
+ */
+export function entryUsageMessage(layouts: string[]): string {
+    if (layouts.length === 0) {
+        return "No layout of the app names it.";
+    }
+    return `Named in ${layouts.length === 1 ? "1 layout" : `${layouts.length} layouts`}: ${layouts.join(", ")}.`;
+}
+
+/** The hover on an entry's id in an app's resource file: the same table as in a layout, and the layouts that name it. */
+export function entryHoverMarkdown(info: TextInfo, layouts: string[], packageVersion: string | undefined): string {
+    return `${hoverMarkdown(info, packageVersion)}\n\n${escapeMarkdown(entryUsageMessage(layouts))}`;
+}
+
 /** The hover for an id neither source has, written where the components package reads it. */
 export function missingMessage(id: string): string {
     return `"${id}" is not in the app's texts or in the components package, so the component shows nothing or the id itself.`;

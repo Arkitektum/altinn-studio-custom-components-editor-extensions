@@ -10,6 +10,8 @@ import {
     bindingKeyMarkdown,
     completionEntry,
     copiedEntryMessage,
+    entryHoverMarkdown,
+    entryUsageMessage,
     hoverMarkdown,
     inlinePreviews,
     missingMessage,
@@ -18,13 +20,14 @@ import {
     textRows
 } from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
+import { entryUsage, referenceIdInLayout, referenceIdInResourceFile, referenceLocations } from "./textUsages.ts";
 import { findCopiedEntries, removalEdits } from "./resourceCopies.ts";
 import { planRename, renameRefusal } from "./rename.ts";
-import { referenceIdInLayout, referenceIdInResourceFile, referenceLocations } from "./textUsages.ts";
 import type { BindingDefaults } from "./bindingKeys.ts";
 import type { BindingKeyHover } from "./presentation.ts";
 import type { CopiedEntry } from "./resourceCopies.ts";
 import { ERROR_CODES } from "./jsonRpc.ts";
+import type { EntryUsage } from "./textUsages.ts";
 import type { JsonRpcMessage } from "./jsonRpc.ts";
 import type { JsonString } from "./jsonTree.ts";
 import type { Release } from "./updateCheck.ts";
@@ -332,6 +335,13 @@ export class LayoutLanguageServer {
     }
 
     private hover(uri: string, position: Position): unknown {
+        const entry = this.entryLookup(uri, position);
+        if (entry) {
+            return {
+                contents: { kind: "markdown", value: entryHoverMarkdown(entry.usage.info, entry.usage.layouts, entry.packageVersion) },
+                range: entry.range
+            };
+        }
         const key = this.keyLookup(uri, position);
         if (key) {
             return { contents: { kind: "markdown", value: bindingKeyMarkdown(key.hover, key.packageVersion) }, range: key.range };
@@ -413,6 +423,15 @@ export class LayoutLanguageServer {
             const texts = this.layout(uri)?.texts;
             const info = texts?.get(id);
             return texts && info ? { id, rows: textRows(info, texts.packageVersion) } : null;
+        }
+        const entry = position ? this.entryLookup(uri, position) : undefined;
+        if (entry) {
+            return {
+                id: entry.usage.info.id,
+                range: entry.range,
+                rows: textRows(entry.usage.info, entry.packageVersion),
+                message: entryUsageMessage(entry.usage.layouts)
+            };
         }
         const key = position ? this.keyLookup(uri, position) : undefined;
         if (key) {
@@ -646,6 +665,23 @@ export class LayoutLanguageServer {
     }
 
     /** The string at a position, when it is a known id, or an id in `resourceBindings` that neither source has. */
+    /** The entry of an app's resource file whose id the position is on, with what the hover shows of it. */
+    private entryLookup(uri: string, position: Position): { usage: EntryUsage; range: Range; packageVersion?: string } | undefined {
+        const path = toPath(uri);
+        const file = path ? findResourceFile(path) : undefined;
+        const text = path && file ? this.store.readText(path) : undefined;
+        if (!file || text === undefined) {
+            return undefined;
+        }
+        const texts = this.store.forApp(file.appFolder).texts;
+        const usage = entryUsage(text, offsetAt(text, position), texts, this.store.layoutsOfApp(file.appFolder));
+        if (!usage) {
+            return undefined;
+        }
+        const range = { start: positionAt(text, usage.idNode.offset), end: positionAt(text, usage.idNode.offset + usage.idNode.length) };
+        return { usage, range, packageVersion: texts.packageVersion };
+    }
+
     private lookup(uri: string, position: Position): Lookup | undefined {
         const layout = this.layout(uri);
         if (!layout) {

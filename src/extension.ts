@@ -13,6 +13,7 @@ import {
     bindingKeyMarkdown,
     completionEntry,
     copiedEntryMessage,
+    entryHoverMarkdown,
     hoverMarkdown,
     inlinePreviews,
     missingMessage,
@@ -21,9 +22,9 @@ import {
 } from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
 import { checkForUpdate, fetchLatestRelease, vsixAssetName } from "./updateCheck.ts";
+import { entryUsage, referenceIdInLayout, referenceIdInResourceFile, referenceLocations } from "./textUsages.ts";
 import { findCopiedEntries, removalEdits } from "./resourceCopies.ts";
 import { planRename, renameRefusal } from "./rename.ts";
-import { referenceIdInLayout, referenceIdInResourceFile, referenceLocations } from "./textUsages.ts";
 import type { AppTexts } from "./appTexts.ts";
 import type { CopiedEntry } from "./resourceCopies.ts";
 import { definitionTargets } from "./appTexts.ts";
@@ -236,6 +237,21 @@ export function activate(context: vscode.ExtensionContext): void {
                     return new vscode.Hover(missingMessage(node.value), rangeOf(document, node));
                 }
                 return undefined;
+            }
+        }),
+
+        // An entry's id in one of the app's resource files: what the id says in every language, and the layouts that name it.
+        vscode.languages.registerHoverProvider(RESOURCE_SELECTOR, {
+            provideHover(document, position) {
+                const file = findResourceFile(document.uri.fsPath);
+                if (!file) {
+                    return undefined;
+                }
+                const texts = store.forApp(file.appFolder).texts;
+                const usage = entryUsage(document.getText(), document.offsetAt(position), texts, store.layoutsOfApp(file.appFolder));
+                return usage
+                    ? new vscode.Hover(markdown(entryHoverMarkdown(usage.info, usage.layouts, texts.packageVersion)), rangeOf(document, usage.idNode))
+                    : undefined;
             }
         }),
 

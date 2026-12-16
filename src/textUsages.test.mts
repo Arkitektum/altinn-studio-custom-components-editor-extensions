@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { layoutUsages, referenceIdInLayout, referenceIdInResourceFile, referenceLocations } from "./textUsages.ts";
+import { entryUsage, layoutLabel, layoutUsages, referenceIdInLayout, referenceIdInResourceFile, referenceLocations } from "./textUsages.ts";
 import type { ResourceFile } from "./appTexts.ts";
 import { buildAppTexts } from "./appTexts.ts";
 import { parseJsonTree } from "./jsonTree.ts";
@@ -125,5 +125,33 @@ describe("referenceLocations", () => {
             referenceLocations("app.titel", texts, [typo], { includeDeclaration: true, previewLanguage: "nb", readText }).map((usage) => usage.path),
             ["/t.json"]
         );
+    });
+});
+
+describe("layoutLabel", () => {
+    it("names a layout by its file and layout set, or by its file alone without layout sets", () => {
+        assert.equal(layoutLabel("/app/App/ui/form/layouts/Page.json"), "Page.json (form)");
+        assert.equal(layoutLabel("/app/App/ui/layouts/Page.json"), "Page.json");
+    });
+});
+
+describe("entryUsage", () => {
+    const text = appFiles[0]!.text;
+
+    it("gives the entry's id, what it says, and each layout that names it once, in order", () => {
+        const usage = entryUsage(text, text.indexOf('"app.title"') + 2, texts, [second, first]);
+        assert.equal(usage?.info.id, "app.title");
+        assert.equal(text.slice(usage!.idNode.offset, usage!.idNode.offset + usage!.idNode.length), '"app.title"');
+        assert.deepEqual(usage?.layouts, ["B.json (pdf)", "A.json (form)"]);
+    });
+
+    it("gives nothing for an entry whose id the texts do not have, as when the file has not been read again yet", () => {
+        const added = JSON.stringify({ language: "nb", resources: [{ id: "just.added", value: "Ny" }] });
+        assert.equal(entryUsage(added, added.indexOf('"just.added"') + 2, texts, [first]), undefined);
+    });
+
+    it("gives no layouts for an id none names, and nothing away from an entry's id", () => {
+        assert.deepEqual(entryUsage(text, text.indexOf('"shared.text"') + 2, texts, [first, second])?.layouts, []);
+        assert.equal(entryUsage(text, text.indexOf('"Tittel"') + 2, texts, [first]), undefined);
     });
 });

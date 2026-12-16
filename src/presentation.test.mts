@@ -8,6 +8,8 @@ import {
     completionEntry,
     copiedMessage,
     describeSource,
+    entryHoverMarkdown,
+    entryUsageMessage,
     hoverMarkdown,
     inlinePreviews,
     languageName,
@@ -112,6 +114,21 @@ describe("hoverMarkdown", () => {
     it("escapes a backslash so it cannot unescape the pipe after it", () => {
         const markdown = hoverMarkdown({ id: "a", values: [{ language: "nb", value: "C:\\|x", source: "app" }] }, undefined);
         assert.ok(markdown.includes("| Bokmål | C:\\\\\\|x | App |"), markdown);
+    });
+});
+
+describe("entryUsageMessage and entryHoverMarkdown", () => {
+    it("says how many layouts name the id, and which, or that none does", () => {
+        assert.equal(entryUsageMessage([]), "No layout of the app names it.");
+        assert.equal(entryUsageMessage(["Page.json (form)"]), "Named in 1 layout: Page.json (form).");
+        assert.equal(entryUsageMessage(["A.json (form)", "B.json"]), "Named in 2 layouts: A.json (form), B.json.");
+    });
+
+    it("puts the line under the same table a layout's hover has, escaped", () => {
+        const info = { id: "app.title", values: [{ language: "nb", value: "Tittel", source: "app" as const }] };
+        const markdown = entryHoverMarkdown(info, ["Side_1.json (form)"], "17.15.0");
+        assert.ok(markdown.startsWith(hoverMarkdown(info, "17.15.0")));
+        assert.ok(markdown.endsWith("\n\nNamed in 1 layout: Side\\_1.json (form)."), markdown);
     });
 });
 

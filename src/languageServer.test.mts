@@ -325,6 +325,33 @@ describe("completion in dataModelBindings", () => {
     });
 });
 
+describe("hover in the app's resource files", () => {
+    it("shows an entry's texts and the layouts that name it, as Markdown and for Visual Studio", () => {
+        const server = new LayoutLanguageServer();
+        const uri = pathToFileURL(appTexts).href;
+        const text = readFileSync(appTexts, "utf8");
+        const position = at(text, '"resource.title"');
+        const hovered = request(server, "textDocument/hover", { textDocument: { uri }, position })?.result as {
+            contents: { value: string };
+            range: { start: never; end: never };
+        };
+        assert.match(hovered.contents.value, /^\*\*resource\.title\*\*\n\n\| Language \| Text \| Source \|/);
+        assert.match(hovered.contents.value, /\n\nNamed in 1 layout: Page\.json \(form\)\.$/);
+        assert.equal(text.slice(offsetAt(text, hovered.range.start), offsetAt(text, hovered.range.end)), '"resource.title"');
+
+        const info = request(server, "altinn/textInfo", { textDocument: { uri }, position })?.result as {
+            id: string;
+            rows: unknown[];
+            message: string;
+        };
+        assert.equal(info.id, "resource.title");
+        assert.equal(info.rows.length, 1);
+        assert.equal(info.message, "Named in 1 layout: Page.json (form).");
+
+        assert.equal(request(server, "textDocument/hover", { textDocument: { uri }, position: at(text, '"Tittel fra appen"') })?.result, null);
+    });
+});
+
 describe("references", () => {
     type Location = { uri: string; range: { start: never; end: never } };
 

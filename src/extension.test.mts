@@ -93,9 +93,12 @@ beforeEach(() => {
 });
 
 describe("activate", () => {
-    it("registers each provider for layout files only", () => {
+    it("registers each provider for layout files, and the hover also for the app's resource files", () => {
         assert.equal(fake.completion.length, 1);
-        assert.equal(fake.hover.length, 1);
+        assert.deepEqual(
+            fake.hover.map((registration) => registration.selector.pattern),
+            ["**/App/ui/**/layouts/*.json", "**/App/config/texts/resource.*.json"]
+        );
         assert.equal(fake.inlayHints.length, 1);
         assert.equal(fake.definition.length, 1);
         const selector = fake.completion[0]?.selector;
@@ -361,6 +364,25 @@ describe("copies of package texts in the app's resource file", () => {
         fake.listeners.open.forEach((listener) => listener(document));
         await sleep(400);
         assert.equal(fake.diagnostics.has(document.uri.toString()), false);
+    });
+});
+
+describe("hover in the app's resource files", () => {
+    it("shows an entry's texts and the layouts that name it, and nothing on its value", () => {
+        mkdirSync(join(layoutPath, ".."), { recursive: true });
+        writeFileSync(layoutPath, layoutText);
+        try {
+            const registration = fake.hover.find((candidate) => candidate.selector.pattern === "**/App/config/texts/resource.*.json");
+            const resourceFile = new FakeDocument(appTexts, readFileSync(appTexts, "utf8"));
+            const provider = registration!.provider;
+            const hover = provider.provideHover(resourceFile, at(resourceFile, '"resource.app.header"', 3));
+            const value = (hover?.contents as { value: string } | undefined)?.value ?? "";
+            assert.match(value, /^\*\*resource\.app\.header\*\*/);
+            assert.match(value, /Named in 1 layout: DisplayLayout\.json \(form\)\.$/);
+            assert.equal(provider.provideHover(resourceFile, at(resourceFile, '"Overskrift"', 3)), undefined);
+        } finally {
+            rmSync(layoutPath);
+        }
     });
 });
 
