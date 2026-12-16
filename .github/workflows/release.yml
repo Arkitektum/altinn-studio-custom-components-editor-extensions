@@ -71,6 +71,11 @@ jobs:
                   rm -r release/language-server
                   cp ./*.vsix release/
 
+            # The private gallery feed Visual Studio checks for updates. It has no version in its name, so the latest
+            # release's copy is always at releases/latest/download/altinn-studio-custom-components-visualstudio-gallery.xml.
+            - name: Write the Visual Studio gallery feed
+              run: node scripts/visualStudioFeed.mts release
+
             - name: Keep the files for the publish job
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:

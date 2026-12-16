@@ -55,6 +55,8 @@ VS Code does not update an extension installed from a file, so the extension loo
 
 Turn the daily check off with `altinnCustomComponents.updateCheck.enabled`. A newer release can also be installed by hand, the same way as the first one.
 
+Visual Studio offers updates itself once its gallery address is added, see [`visualstudio/README.md`](visualstudio/README.md#updates).
+
 ## Settings
 
 | Setting                                          | Default | What it does                                                                                                                                             |
@@ -141,7 +143,10 @@ Run `yarn build` again and reload that window (**Developer: Reload Window**) aft
     - `altinn-studio-custom-components-vscode-<version>.vsix`, the VS Code extension
     - `altinn-studio-custom-components-visualstudio-<version>.vsix`, the Visual Studio extension, built on Windows by the same job as the "Visual Studio extension" workflow
     - `altinn-studio-custom-components-language-server-<version>.zip`, the language server and the LSP4IJ template for Rider
-3. After a reviewer approves the `release` environment, the workflow attaches the three files to the release. Only that last job may write to the repository.
+
+    It also writes `altinn-studio-custom-components-visualstudio-gallery.xml`, the feed Visual Studio checks for updates, without a version in its name so the latest release's copy is always at the same address.
+
+3. After a reviewer approves the `release` environment, the workflow attaches the four files to the release. Only that last job may write to the repository.
 
 `package.json` holds the one version for all three: the Visual Studio project reads it from there too.
 

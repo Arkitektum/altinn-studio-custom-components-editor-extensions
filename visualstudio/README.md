@@ -34,6 +34,15 @@ The project compiles against Microsoft's editor packages (`Microsoft.VisualStudi
 
 The extension writes what it does to `%TEMP%\altinn-custom-components-visualstudio.log`, started afresh in each Visual Studio session: Node starting, each layout and request by file name, and failures. Only file names are written, never folders, since a path can hold the user's name. Open it by typing `%TEMP%\altinn-custom-components-visualstudio.log` in the File Explorer address bar.
 
+## Updates
+
+Visual Studio only offers updates for an extension it can find in a gallery. Each release has a gallery feed attached, and the latest release's copy is always at the same address, so it is added once:
+
+1. Tools, Options, Environment, Extensions.
+2. Under **Additional Extension Galleries**, choose **Add**. Set **Name** to `Altinn Custom Components` and **URL** to `https://github.com/Arkitektum/altinn-studio-custom-components-editor-extensions/releases/latest/download/altinn-studio-custom-components-visualstudio-gallery.xml`, then **Apply** and **OK**.
+
+Visual Studio then shows a newer release under Extensions, Manage Extensions, Updates, and in its notifications, like any other extension, and installs it the next time it closes. The feed is written by [`../scripts/visualStudioFeed.mts`](../scripts/visualStudioFeed.mts) in the release workflow. Releases up to 1.2.0 have no feed, so the address gives 404 until the next release.
+
 ## Building
 
 The `.vsix` can only be written on Windows, with Visual Studio's MSBuild. CI does it in the "Visual Studio extension" workflow and attaches it to the run as `visualstudio-extension`. To build it yourself on Windows, with Node.js 24 and Visual Studio 2022 or 2026 (with the "Visual Studio extension development" workload):
