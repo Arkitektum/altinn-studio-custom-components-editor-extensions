@@ -4,6 +4,8 @@
 
 Extensions for VS Code, Visual Studio and JetBrains Rider, for editing the layouts of an Altinn app in a local clone. It knows the text resources a layout can name, the app's own in `App/config/texts` and those of [`@arkitektum/altinn-studio-custom-components`](https://github.com/Arkitektum/altinn-studio-custom-components), and shows what each id says.
 
+Downloads and install steps for each editor: [arkitektum.github.io/altinn-studio-custom-components-editor-extensions](https://arkitektum.github.io/altinn-studio-custom-components-editor-extensions/).
+
 In layout files (`App/ui/<layout set>/layouts/*.json` and `App/ui/layouts/*.json`) the VS Code extension offers the following. Visual Studio and Rider have nearly all of it, see [Visual Studio and Rider](#visual-studio-and-rider).
 
 - **Completion** of text ids inside `resourceBindings`, `textResourceBindings` and `["text", id]` expressions. Each row leads with the id's text and has the id beside it, and choosing a row inserts the id. Typing either the id or words from its text finds it. The selected row shows where the text comes from, and Ctrl+Space opens its full text in every language. The list can be widened by dragging its edge, and VS Code remembers the width.
