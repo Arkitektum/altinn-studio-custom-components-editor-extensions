@@ -1,10 +1,10 @@
-# Altinn Custom Components for VS Code
+# Altinn Custom Components editor extensions
 
 ![CI](https://github.com/Arkitektum/altinn-studio-custom-components-editor-extensions/actions/workflows/ci.yml/badge.svg)
 
-A VS Code extension for editing the layouts of an Altinn app in a local clone. It knows the text resources a layout can name, the app's own in `App/config/texts` and those of [`@arkitektum/altinn-studio-custom-components`](https://github.com/Arkitektum/altinn-studio-custom-components), and shows what each id says.
+Extensions for VS Code, Visual Studio and JetBrains Rider, for editing the layouts of an Altinn app in a local clone. It knows the text resources a layout can name, the app's own in `App/config/texts` and those of [`@arkitektum/altinn-studio-custom-components`](https://github.com/Arkitektum/altinn-studio-custom-components), and shows what each id says.
 
-In layout files (`App/ui/<layout set>/layouts/*.json` and `App/ui/layouts/*.json`) it offers:
+In layout files (`App/ui/<layout set>/layouts/*.json` and `App/ui/layouts/*.json`) the VS Code extension offers the following. Visual Studio and Rider have nearly all of it, see [Visual Studio and Rider](#visual-studio-and-rider).
 
 - **Completion** of text ids inside `resourceBindings`, `textResourceBindings` and `["text", id]` expressions. Each row leads with the id's text and has the id beside it, and choosing a row inserts the id. Typing either the id or words from its text finds it. The selected row shows where the text comes from, and Ctrl+Space opens its full text in every language. The list can be widened by dragging its edge, and VS Code remembers the width.
 - **Completion of data model paths** inside `dataModelBindings`, from the app's own model (`App/models/<dataType>.schema.json`): every path, sections included, with its type beside it, in the model's order. A layout in `App/ui/<set>/layouts` uses its set's `dataType` from `layout-sets.json`, an app without layout sets the data type in `applicationmetadata.json` with a model class, and an object binding (`{ "dataType", "field" }`) its own `dataType`, which completes to the app's models. The keys themselves are completed by the layout schema.
@@ -34,11 +34,11 @@ A fresh clone has neither `node_modules` nor `wwwroot` until it is built, so onl
 - Expressions are not evaluated. In `textResourceBindings` the results of an `if` are taken as ids and its condition is left alone. Other expressions are only looked into for `["text", id]`.
 - Variables (`{0}`) in a text are shown as written.
 
-## Visual Studio and Rider (proof of concept)
+## Visual Studio and Rider
 
-The same texts are in Visual Studio and JetBrains Rider, through a language server ([`src/server.ts`](src/server.ts)) that gives hover, completion, go to definition, rename, inline previews and warnings, from the same code as here. Rider starts it through LSP4IJ. Visual Studio does not run language servers for its own JSON type, so its extension starts the server itself and adds them through Visual Studio's editor API. There, go to definition opens the resource file in Peek, from where it can be promoted to a tab of its own, and rename is not offered: Visual Studio has no rename an extension can join without its Shell API, which this one does not use. The hints in the app's resource files show there too, without the quick fixes that remove the copies. Both are attached to each release beside the VS Code extension. Setup and a test sheet for each are in [`visualstudio/README.md`](visualstudio/README.md) and [`rider/README.md`](rider/README.md).
+The same texts are in Visual Studio and JetBrains Rider, through a language server ([`src/server.ts`](src/server.ts)) that gives hover, completion, go to definition, rename, inline previews and warnings, from the same code as here. Rider starts it through LSP4IJ. Visual Studio does not run language servers for its own JSON type, so its extension starts the server itself and adds them through Visual Studio's editor API. There, go to definition opens the resource file in Peek, from where it can be promoted to a tab of its own, and rename is not offered: Visual Studio has no rename an extension can join without its Shell API, which this one does not use. The hints in the app's resource files show there too, without the quick fixes that remove the copies. Both are attached to each release beside the VS Code extension. Installing and updating each is described in [`visualstudio/README.md`](visualstudio/README.md) and [`rider/README.md`](rider/README.md).
 
-## Installation
+## Installing in VS Code
 
 The extension is not on the Marketplace. Each release has a `.vsix` file attached:
 

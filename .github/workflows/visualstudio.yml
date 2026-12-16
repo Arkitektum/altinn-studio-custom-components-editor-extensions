@@ -86,7 +86,7 @@ jobs:
                   New-Item -ItemType Directory -Force -Path artifacts | Out-Null
                   Copy-Item $vsix.FullName artifacts/altinn-studio-custom-components-visualstudio.vsix
 
-            # For the proof of concept, teammates download the extension from the workflow run.
+            # To try a build from the run before it is released.
             - name: Upload the extension
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:

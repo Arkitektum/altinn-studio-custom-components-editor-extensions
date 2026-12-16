@@ -61,7 +61,7 @@ jobs:
             - name: Package extension
               run: node scripts/packageVsix.mts
 
-            # For the proof of concept in Rider: the language server and the LSP4IJ template, to download from the run.
+            # The language server and the LSP4IJ template for Rider, to try a build from the run before it is released.
             - name: Collect the language server
               run: |
                   mkdir -p artifacts/language-server

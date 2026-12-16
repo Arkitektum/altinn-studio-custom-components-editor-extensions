@@ -21,6 +21,11 @@ export default defineConfig([
         }
     },
     {
+        // The GitHub Pages site's script runs in the browser.
+        files: ["site/**/*.js"],
+        languageOptions: { globals: { ...globals.browser } }
+    },
+    {
         ignores: ["out/**", "node_modules/"]
     }
 ]);

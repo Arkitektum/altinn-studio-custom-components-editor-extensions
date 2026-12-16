@@ -2,12 +2,12 @@
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
     <!--
-      A new id: the classic extension is not an update of the 0.1 proof of concept, which should be uninstalled. The
+      A new id: the classic extension is not an update of version 0.1, built on VisualStudio.Extensibility, which should be uninstalled. The
       version is package.json's, filled in by the GetVsixVersion target in the project.
     -->
     <Identity Id="AltinnCustomComponents.VisualStudio.4fd48862-deae-4d47-a276-04466dc35233" Version="|%CurrentProject%;GetVsixVersion|" Language="en-US" Publisher="Arkitektum" />
     <DisplayName>Altinn Custom Components</DisplayName>
-    <Description xml:space="preserve">Text resources in Altinn app layouts: completion of text ids and a hover with what each id says, from the app's texts and the components package. Needs Node.js on PATH. Proof of concept.</Description>
+    <Description xml:space="preserve">Text resources in Altinn app layouts: completion of text ids and a hover with what each id says, from the app's texts and the components package. Needs Node.js on PATH.</Description>
     <License>LICENSE</License>
   </Metadata>
   <Installation>

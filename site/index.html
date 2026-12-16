@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Altinn Custom Components editor extensions</title>
+        <meta
+            name="description"
+            content="Text resource support for Altinn app layouts in VS Code, Visual Studio and JetBrains Rider: hover, completion, inline preview and warnings for text ids."
+        />
+        <link rel="stylesheet" href="style.css" />
+        <script src="tabs.js" defer></script>
+    </head>
+    <body>
+        <header class="hero">
+            <div class="hero-text">
+                <h1>Altinn Custom Components editor extensions</h1>
+                <p class="lede">
+                    Text resource support for Altinn app layouts (<code>App/ui/**/layouts/*.json</code>) in VS Code, Visual Studio and JetBrains
+                    Rider. Text ids are looked up in the app's resource files (<code>App/config/texts/resource.&lt;lang&gt;.json</code>) and in
+                    <a href="https://github.com/Arkitektum/altinn-studio-custom-components"
+                        ><code>@arkitektum/altinn-studio-custom-components</code></a
+                    >, and the app's text is used where both have one.
+                </p>
+                <p class="editors">Latest release: {{version}}.</p>
+                <a class="button" href="#install">Install</a>
+            </div>
+
+            <figure class="editor" aria-label="A layout file in the editor, with the extension's previews and hover">
+                <div class="editor-bar"><span class="file">App/ui/form/layouts/Applicant.json</span></div>
+                <pre class="code"><code><span class="line"><span class="p">{</span></span>
+<span class="line">  <span class="k">"id"</span><span class="p">:</span> <span class="s">"applicant-header"</span><span class="p">,</span></span>
+<span class="line">  <span class="k">"type"</span><span class="p">:</span> <span class="s">"Custom"</span><span class="p">,</span></span>
+<span class="line">  <span class="k">"tagName"</span><span class="p">:</span> <span class="s">"custom-header-text"</span><span class="p">,</span></span>
+<span class="line">  <span class="k">"resourceBindings"</span><span class="p">: {</span></span>
+<span class="line">    <span class="k">"emptyFieldText"</span><span class="p">:</span> <span class="s">"resource.emptyFieldText.default"</span><span class="p">,</span></span>
+<span class="line hovered">    <span class="k">"title"</span><span class="p">:</span> <span class="s id-under-cursor">"resource.applicant.title"</span><span class="ghost">Applicant details</span></span>
+<span class="line">  <span class="p">}</span></span>
+<span class="line"><span class="p">}</span></span></code></pre>
+                <div class="hover" role="presentation">
+                    <p class="hover-id">resource.applicant.title</p>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th scope="col">Language</th>
+                                <th scope="col">Text</th>
+                                <th scope="col">Source</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Bokmål</td>
+                                <td>Opplysninger om søker</td>
+                                <td>App</td>
+                            </tr>
+                            <tr>
+                                <td>Nynorsk</td>
+                                <td>Opplysningar om søkjar</td>
+                                <td>App</td>
+                            </tr>
+                            <tr>
+                                <td>English</td>
+                                <td>Applicant details</td>
+                                <td>App</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </figure>
+        </header>
+
+        <main>
+            <section id="install" class="install" aria-labelledby="install-heading">
+                <h2 id="install-heading">Install</h2>
+                <p class="section-intro">Each editor installs from a file attached to release {{version}}.</p>
+
+                <div class="tabs" role="tablist" aria-label="Editor">
+                    <button type="button" role="tab" id="tab-vscode" aria-controls="vscode" aria-selected="true">VS Code</button>
+                    <button type="button" role="tab" id="tab-visualstudio" aria-controls="visualstudio" aria-selected="false">Visual Studio</button>
+                    <button type="button" role="tab" id="tab-rider" aria-controls="rider" aria-selected="false">Rider</button>
+                </div>
+
+                <div class="panel" id="vscode" role="tabpanel" aria-labelledby="tab-vscode">
+                    <h3 class="panel-heading">VS Code</h3>
+                    <div class="download">
+                        <a class="button" href="{{vscodeUrl}}" download>Download for VS Code</a>
+                        <p class="file-name">{{vscodeFile}}</p>
+                    </div>
+                    <p class="needs">Needs VS Code 1.100 or later.</p>
+                    <ol class="steps">
+                        <li>Download the <code>.vsix</code> file.</li>
+                        <li>
+                            In VS Code, open the Extensions view, choose <strong>…</strong> at the top, then <strong>Install from VSIX…</strong>, and
+                            pick the file.
+                        </li>
+                        <li>Open a layout in a clone of an Altinn app, such as <code>App/ui/form/layouts/Page.json</code>, and hover a text id.</li>
+                    </ol>
+                    <p class="alt">
+                        From a terminal instead: <code>code --install-extension {{vscodeFile}}</code>. On a Mac the <code>code</code> command needs
+                        <strong>Shell Command: Install 'code' command in PATH</strong> from the Command Palette first.
+                    </p>
+                    <h4>Updates</h4>
+                    <p>
+                        Once a day the extension looks for a newer release and offers to install it. To look at once, run
+                        <strong>Altinn Custom Components: Check for Updates</strong> from the Command Palette.
+                    </p>
+                </div>
+
+                <div class="panel" id="visualstudio" role="tabpanel" aria-labelledby="tab-visualstudio">
+                    <h3 class="panel-heading">Visual Studio</h3>
+                    <div class="download">
+                        <a class="button" href="{{visualStudioUrl}}" download>Download for Visual Studio</a>
+                        <p class="file-name">{{visualStudioFile}}</p>
+                    </div>
+                    <p class="needs">Needs Visual Studio 2022 17.14 or later, Visual Studio 2026 included, and Node.js.</p>
+                    <ol class="steps">
+                        <li>Download the <code>.vsix</code> file.</li>
+                        <li>Close Visual Studio, then double-click the file and choose <strong>Install</strong>.</li>
+                        <li>Open a layout in a clone of an Altinn app and hover a text id.</li>
+                    </ol>
+                    <p class="alt">
+                        If the installer says the extension is not installable on any currently installed products, update Visual Studio to 17.14 or
+                        later and try again.
+                    </p>
+                    <h4>Updates</h4>
+                    <p>Add the extension's gallery once, and Visual Studio offers new releases like any other extension:</p>
+                    <ol class="steps">
+                        <li>Open <strong>Tools</strong>, <strong>Options</strong>, <strong>Environment</strong>, <strong>Extensions</strong>.</li>
+                        <li>Under <strong>Additional Extension Galleries</strong>, choose <strong>Add</strong>.</li>
+                        <li>
+                            Name it <code>Altinn Custom Components</code>, paste this URL, and choose <strong>Apply</strong>:
+                            <span class="copy-row">
+                                <code class="url" id="gallery-url">{{galleryUrl}}</code>
+                                <button type="button" class="copy" data-copy="gallery-url">Copy URL</button>
+                            </span>
+                        </li>
+                    </ol>
+                </div>
+
+                <div class="panel" id="rider" role="tabpanel" aria-labelledby="tab-rider">
+                    <h3 class="panel-heading">Rider</h3>
+                    <div class="download">
+                        <a class="button" href="{{languageServerUrl}}" download>Download for Rider</a>
+                        <p class="file-name">{{languageServerFile}}</p>
+                    </div>
+                    <p class="needs">Needs Rider 2025.3 or later, Node.js, and the free LSP4IJ plugin 0.30.3 or later.</p>
+                    <ol class="steps">
+                        <li>
+                            In Rider, open <strong>Settings</strong>, <strong>Plugins</strong>, <strong>Marketplace</strong>, and install
+                            <strong>LSP4IJ</strong>.
+                        </li>
+                        <li>
+                            Download the zip file and unzip it somewhere it can stay, such as your home folder. It holds a
+                            <code>language-server</code> folder.
+                        </li>
+                        <li>
+                            Open <strong>Settings</strong>, <strong>Languages &amp; Frameworks</strong>, <strong>Language Servers (LSP4IJ)</strong>,
+                            choose <strong>+</strong>, then <strong>Import template…</strong>, and pick the <code>lsp4ij-template</code> folder inside
+                            it.
+                        </li>
+                        <li>
+                            On the <strong>Server</strong> tab, set <strong>Working directory</strong> to the <code>language-server</code> folder, and
+                            choose <strong>OK</strong>. Leave the command as it is.
+                        </li>
+                    </ol>
+                    <h4>Updates</h4>
+                    <p>
+                        Once a day the server looks for a newer release and offers to open its page. Download the new zip, unzip it over the old
+                        <code>language-server</code> folder, and restart the server from the Language Servers tool window.
+                    </p>
+                </div>
+            </section>
+
+            <section class="features" aria-labelledby="features-heading">
+                <h2 id="features-heading">Features by editor</h2>
+                <p class="section-intro">In layout files, unless the row says the app's resource files.</p>
+                <div class="table-wrap">
+                    <table class="matrix">
+                        <thead>
+                            <tr>
+                                <th scope="col"></th>
+                                <th scope="col">VS Code</th>
+                                <th scope="col">Visual Studio</th>
+                                <th scope="col">Rider</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <th scope="row">Hover with an id's text in each language, and where it comes from</th>
+                                <td>Yes</td>
+                                <td>Yes</td>
+                                <td>Yes</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Completion of text ids, found by id or by their text</th>
+                                <td>Yes</td>
+                                <td>Yes</td>
+                                <td>Yes</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Completion of data model paths in <code>dataModelBindings</code></th>
+                                <td>Yes</td>
+                                <td>Yes</td>
+                                <td>Yes</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">The text shown after each id</th>
+                                <td>Yes</td>
+                                <td>Yes</td>
+                                <td>Yes</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Hover on a <code>resourceBindings</code> key, with the component's default text</th>
+                                <td>Yes</td>
+                                <td>Yes</td>
+                                <td>Yes</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Go to an id's entry in the resource file</th>
+                                <td>Yes</td>
+                                <td>In Peek</td>
+                                <td>Yes</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Rename an id only the app has, in every layout and resource file</th>
+                                <td>Yes</td>
+                                <td class="no">No</td>
+                                <td>Yes</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Warnings on unknown ids, hints on missing translations</th>
+                                <td>Yes</td>
+                                <td>Yes</td>
+                                <td>Yes</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Hints on app texts that copy the package's word for word</th>
+                                <td>Yes</td>
+                                <td>Yes</td>
+                                <td>Yes</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Quick fixes that remove those copies from the resource files</th>
+                                <td>Yes</td>
+                                <td class="no">No</td>
+                                <td>Yes</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <p>
+                Version {{version}}. <a href="{{releaseUrl}}">Release notes</a>,
+                <a href="https://github.com/Arkitektum/altinn-studio-custom-components-editor-extensions">source code</a> and
+                <a href="https://github.com/Arkitektum/altinn-studio-custom-components-editor-extensions/issues">issues</a> on GitHub. MIT licence,
+                Arkitektum AS.
+            </p>
+        </footer>
+    </body>
+</html>
