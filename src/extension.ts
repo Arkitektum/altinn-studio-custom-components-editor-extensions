@@ -23,6 +23,7 @@ import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
 import { checkForUpdate, fetchLatestRelease, vsixAssetName } from "./updateCheck.ts";
 import { findCopiedEntries, removalEdits } from "./resourceCopies.ts";
 import { planRename, renameRefusal } from "./rename.ts";
+import { referenceIdInLayout, referenceIdInResourceFile, referenceLocations } from "./textUsages.ts";
 import type { AppTexts } from "./appTexts.ts";
 import type { CopiedEntry } from "./resourceCopies.ts";
 import { definitionTargets } from "./appTexts.ts";
@@ -129,6 +130,37 @@ export function activate(context: vscode.ExtensionContext): void {
         watcher.onDidDelete(textsChanged);
         return watcher;
     });
+
+    const referenceProvider: vscode.ReferenceProvider = {
+        provideReferences(document, position, context) {
+            const path = document.uri.fsPath;
+            const offset = document.offsetAt(position);
+            const file = vscode.languages.match(RESOURCE_SELECTOR, document) ? findResourceFile(path) : undefined;
+            let found: { id: string; texts: AppTexts; layouts: { path: string; text: string }[] } | undefined;
+            if (file) {
+                const id = referenceIdInResourceFile(document.getText(), offset);
+                found = id ? { id, texts: store.forApp(file.appFolder).texts, layouts: store.layoutsOfApp(file.appFolder) } : undefined;
+            } else {
+                const texts = textsFor(document);
+                const id = texts ? referenceIdInLayout(trees.get(document), offset, texts) : undefined;
+                found = texts && id ? { id, texts, layouts: store.appLayouts(path) } : undefined;
+            }
+            if (!found) {
+                return undefined;
+            }
+            return referenceLocations(found.id, found.texts, found.layouts, {
+                includeDeclaration: context.includeDeclaration,
+                previewLanguage: config().get("previewLanguage", "nb"),
+                readText: (file) => store.readText(file)
+            }).map(
+                (usage) =>
+                    new vscode.Location(
+                        vscode.Uri.file(usage.path),
+                        new vscode.Range(positionIn(usage.text, usage.offset), positionIn(usage.text, usage.offset + usage.length))
+                    )
+            );
+        }
+    };
 
     context.subscriptions.push(
         diagnostics,
@@ -240,6 +272,10 @@ export function activate(context: vscode.ExtensionContext): void {
                 );
             }
         }),
+
+        // Shift+F12 on an id in a layout, or on an entry's id in one of the app's resource files: the layouts that use it.
+        vscode.languages.registerReferenceProvider(LAYOUT_SELECTOR, referenceProvider),
+        vscode.languages.registerReferenceProvider(RESOURCE_SELECTOR, referenceProvider),
 
         vscode.languages.registerRenameProvider(LAYOUT_SELECTOR, {
             prepareRename(document, position) {

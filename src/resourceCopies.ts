@@ -80,6 +80,13 @@ export function removalEdits(text: string, indexes: number[]): TextEdit[] {
     return edits;
 }
 
+/** The id string of the entry the offset is in, when it is on that string, or undefined anywhere else. */
+export function entryIdAt(text: string, offset: number): JsonString | undefined {
+    return (resourceEntries(text)?.entries ?? [])
+        .map((entry) => stringValue(entry, "id"))
+        .find((idNode) => idNode !== undefined && offset >= idNode.offset && offset <= idNode.offset + idNode.length);
+}
+
 function stringValue(entry: JsonObject, name: string): JsonString | undefined {
     const value = entry.properties.find((property) => property.key.value === name)?.value;
     return value?.type === "string" ? value : undefined;

@@ -1,7 +1,7 @@
-import { TEXT_ID_PATTERN, findReferences } from "./textReferences.ts";
 import type { AppTexts } from "./appTexts.ts";
+import { TEXT_ID_PATTERN } from "./textReferences.ts";
 import { findIdOffset } from "./appTexts.ts";
-import { parseJsonTree } from "./jsonTree.ts";
+import { layoutUsages } from "./textUsages.ts";
 
 /**
  * Renaming a text id of the app's own: every reference to it in the app's layouts, and its entry in each of the app's
@@ -62,12 +62,12 @@ export function renameEdits(
     resourceFiles: { path: string; text: string }[]
 ): FileEdits[] {
     const quoted = JSON.stringify(newId);
+    // The same strings find all references lists.
+    const usages = layoutUsages(id, layouts);
     const inLayouts = layouts.map(({ path, text }) => ({
         path,
         text,
-        edits: findReferences(parseJsonTree(text))
-            .filter((reference) => reference.node.value === id && reference.node.closed)
-            .map((reference) => ({ offset: reference.node.offset, length: reference.node.length, newText: quoted }))
+        edits: usages.filter((usage) => usage.path === path).map((usage) => ({ offset: usage.offset, length: usage.length, newText: quoted }))
     }));
     const inResources = resourceFiles.map(({ path, text }) => {
         const offset = findIdOffset(text, id);

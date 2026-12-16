@@ -83,6 +83,7 @@ describe("initialize and shutdown", () => {
             completionProvider: { triggerCharacters: ['"', "."] },
             inlayHintProvider: true,
             definitionProvider: true,
+            referencesProvider: true,
             renameProvider: { prepareProvider: true },
             codeActionProvider: { codeActionKinds: ["quickfix"] },
             diagnosticProvider: { interFileDependencies: true, workspaceDiagnostics: false }
@@ -321,6 +322,67 @@ describe("completion in dataModelBindings", () => {
             rmSync(join(app, "ui", "layout-sets.json"));
             rmSync(join(app, "models"), { recursive: true });
         }
+    });
+});
+
+describe("references", () => {
+    type Location = { uri: string; range: { start: never; end: never } };
+
+    /** The file names and quoted strings of the locations. */
+    function places(locations: Location[]): string[] {
+        return locations.map((location) => {
+            const path = fileURLToPath(location.uri);
+            const text = readFileSync(path, "utf8");
+            return `${basename(path)} ${text.slice(offsetAt(text, location.range.start), offsetAt(text, location.range.end))}`;
+        });
+    }
+
+    it("lists every use in the app's layouts, from a layout and from the app's resource file, with the entries when asked", () => {
+        const original = readFileSync(appTexts, "utf8");
+        const second = join(app, "ui", "pdf", "layouts", "Second.json");
+        write(appTexts, { language: "nb", resources: [{ id: "resource.title", value: "Tittel fra appen" }] });
+        write(second, { data: { layout: [{ id: "b", type: "Paragraph", textResourceBindings: { title: "resource.title" } }] } });
+        try {
+            const server = new LayoutLanguageServer();
+            const fromLayout = (includeDeclaration: boolean) =>
+                request(server, "textDocument/references", {
+                    textDocument: { uri: layoutUri },
+                    position: at(layoutText, '"resource.title"'),
+                    context: { includeDeclaration }
+                })?.result as Location[];
+            assert.deepEqual(places(fromLayout(false)), ['Page.json "resource.title"', 'Second.json "resource.title"']);
+            // The entries come first, as go to definition lists them: the file each language's text is taken from, here the
+            // app's, since it replaces the package's.
+            assert.deepEqual(places(fromLayout(true)), [
+                'resource.nb.json "resource.title"',
+                'Page.json "resource.title"',
+                'Second.json "resource.title"'
+            ]);
+            assert.equal(fileURLToPath(fromLayout(true)[0]!.uri), appTexts);
+
+            const resourceText = readFileSync(appTexts, "utf8");
+            const fromResourceFile = request(server, "textDocument/references", {
+                textDocument: { uri: pathToFileURL(appTexts).href },
+                position: at(resourceText, '"resource.title"'),
+                context: { includeDeclaration: false }
+            })?.result as Location[];
+            assert.deepEqual(places(fromResourceFile), ['Page.json "resource.title"', 'Second.json "resource.title"']);
+        } finally {
+            write(appTexts, original);
+            rmSync(join(app, "ui", "pdf"), { recursive: true });
+        }
+    });
+
+    it("lists the uses of an unknown id, and nothing away from an id", () => {
+        const server = new LayoutLanguageServer();
+        const references = (quoted: string) =>
+            request(server, "textDocument/references", {
+                textDocument: { uri: layoutUri },
+                position: at(layoutText, quoted),
+                context: { includeDeclaration: true }
+            })?.result as Location[];
+        assert.deepEqual(places(references('"resource.unknown"')), ['Page.json "resource.unknown"']);
+        assert.deepEqual(references('"custom-header-text"'), []);
     });
 });
 
@@ -675,7 +737,7 @@ describe("log", () => {
 describe("other messages", () => {
     it("answers an unknown request with an error and ignores notifications and $/ requests", () => {
         const server = new LayoutLanguageServer();
-        assert.equal(request(server, "textDocument/references", {})?.error?.code, -32601);
+        assert.equal(request(server, "textDocument/typeDefinition", {})?.error?.code, -32601);
         assert.equal(server.handle({ jsonrpc: "2.0", method: "initialized", params: {} }), undefined);
         assert.equal(server.handle({ jsonrpc: "2.0", method: "$/cancelRequest", params: { id: 1 } }), undefined);
         assert.deepEqual(request(server, "$/someExtension"), { jsonrpc: "2.0", id: nextId - 1, result: null });

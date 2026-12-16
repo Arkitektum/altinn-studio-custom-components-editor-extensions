@@ -20,6 +20,7 @@ import {
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
 import { findCopiedEntries, removalEdits } from "./resourceCopies.ts";
 import { planRename, renameRefusal } from "./rename.ts";
+import { referenceIdInLayout, referenceIdInResourceFile, referenceLocations } from "./textUsages.ts";
 import type { BindingDefaults } from "./bindingKeys.ts";
 import type { BindingKeyHover } from "./presentation.ts";
 import type { CopiedEntry } from "./resourceCopies.ts";
@@ -182,6 +183,7 @@ export class LayoutLanguageServer {
                         completionProvider: { triggerCharacters: ['"', "."] },
                         inlayHintProvider: true,
                         definitionProvider: true,
+                        referencesProvider: true,
                         renameProvider: { prepareProvider: true },
                         codeActionProvider: { codeActionKinds: ["quickfix"] },
                         // A layout's warnings change when its app's resource files do.
@@ -239,6 +241,12 @@ export class LayoutLanguageServer {
                 this.log(`definition in ${fileName(uri)}: ${result.length} ${result.length === 1 ? "entry" : "entries"}`);
                 return result;
             }
+            case "textDocument/references":
+                return this.references(
+                    (params.textDocument as { uri: string }).uri,
+                    params.position as Position,
+                    (params.context as { includeDeclaration?: boolean } | undefined)?.includeDeclaration === true
+                );
             case "textDocument/prepareRename":
                 return this.prepareRename((params.textDocument as { uri: string }).uri, params.position as Position);
             case "textDocument/rename": {
@@ -441,6 +449,40 @@ export class LayoutLanguageServer {
     }
 
     /** The id under the cursor, between its quotes, when it is one of the app's own that can be renamed. */
+    /**
+     * Every use of the id under the caret in the app's layouts, and with the declarations its resource file entries. The
+     * caret can be on an id in a layout or on an entry's id in one of the app's resource files.
+     */
+    private references(uri: string, position: Position, includeDeclaration: boolean): { uri: string; range: Range }[] {
+        const path = toPath(uri);
+        const text = path ? this.store.readText(path) : undefined;
+        if (!path || text === undefined) {
+            return [];
+        }
+        const offset = offsetAt(text, position);
+        const file = findResourceFile(path);
+        let found: { id: string; texts: AppTexts; layouts: { path: string; text: string }[] } | undefined;
+        if (file) {
+            const id = referenceIdInResourceFile(text, offset);
+            found = id ? { id, texts: this.store.forApp(file.appFolder).texts, layouts: this.store.layoutsOfApp(file.appFolder) } : undefined;
+        } else {
+            const layout = this.layout(uri);
+            const id = layout ? referenceIdInLayout(parseJsonTree(layout.text), offset, layout.texts) : undefined;
+            found = layout && id ? { id, texts: layout.texts, layouts: this.store.appLayouts(path) } : undefined;
+        }
+        if (!found) {
+            return [];
+        }
+        return referenceLocations(found.id, found.texts, found.layouts, {
+            includeDeclaration,
+            previewLanguage: this.previewLanguage,
+            readText: (file) => this.store.readText(file)
+        }).map((usage) => ({
+            uri: pathToFileURL(usage.path).href,
+            range: { start: positionAt(usage.text, usage.offset), end: positionAt(usage.text, usage.offset + usage.length) }
+        }));
+    }
+
     private prepareRename(uri: string, position: Position): { range: Range; placeholder: string } {
         const { node, texts, text } = this.renameTarget(uri, position);
         const refusal = renameRefusal(texts, node.value);

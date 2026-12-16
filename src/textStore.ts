@@ -190,16 +190,18 @@ export class TextStore {
      */
     appLayouts(layoutPath: string): { path: string; text: string }[] {
         const appFolder = findAppFolder(layoutPath);
-        if (!appFolder) {
-            return [];
-        }
+        return appFolder ? this.layoutsOfApp(appFolder, layoutPath) : [];
+    }
+
+    /** Every layout of the app in `appFolder`, as {@link appLayouts}, with `extra` added when it is not saved yet. */
+    layoutsOfApp(appFolder: string, extra?: string): { path: string; text: string }[] {
         const ui = join(appFolder, "ui");
         // `App/ui/layouts`, and `layouts` in each layout set. Anything else in `App/ui` has no `layouts` under it.
         const folders = [join(ui, "layouts"), ...listFiles(ui, () => true).map((set) => join(set, "layouts"))];
         const paths = folders.flatMap((folder) => listFiles(folder, (name) => /\.json$/i.test(name)));
         // The layout asked about may be open but not saved yet.
-        if (!paths.includes(layoutPath)) {
-            paths.push(layoutPath);
+        if (extra !== undefined && !paths.includes(extra)) {
+            paths.push(extra);
         }
         return paths.sort().flatMap((path) => {
             const text = this.readText(path);

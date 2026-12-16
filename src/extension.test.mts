@@ -265,7 +265,7 @@ describe("go to definition", () => {
         const locations = fake.definition[0]?.provider.provideDefinition(layout, at(layout, '"resource.app.header"', 3)) ?? [];
         assert.equal(locations.length, 1);
         assert.equal(locations[0]?.uri.fsPath, appTexts);
-        assert.equal(locations[0]?.range.line, 8, 'the line of "id": "resource.app.header" in the file written above');
+        assert.equal((locations[0]?.range as Position | undefined)?.line, 8, 'the line of "id": "resource.app.header" in the file written above');
     });
 
     it("points into the package's file for a package text", () => {
@@ -361,6 +361,49 @@ describe("copies of package texts in the app's resource file", () => {
         fake.listeners.open.forEach((listener) => listener(document));
         await sleep(400);
         assert.equal(fake.diagnostics.has(document.uri.toString()), false);
+    });
+});
+
+describe("references", () => {
+    it("lists the uses in every layout from a layout, and the entries first when declarations are asked for", () => {
+        const second = join(app, "ui", "pdf", "layouts", "Second.json");
+        write(second, { data: { layout: [{ id: "b", type: "Header", textResourceBindings: { title: "resource.app.header" } }] } });
+        try {
+            assert.deepEqual(
+                fake.references.map((registration) => registration.selector.pattern),
+                ["**/App/ui/**/layouts/*.json", "**/App/config/texts/resource.*.json"]
+            );
+            const provider = fake.references[0]!.provider;
+            const position = at(layout, '"resource.app.header"', 3);
+            const files = (includeDeclaration: boolean) =>
+                (provider.provideReferences(layout, position, { includeDeclaration }) ?? []).map((location) => location.uri.fsPath);
+            assert.deepEqual(files(false), [layoutPath, second]);
+            assert.deepEqual(files(true), [appTexts, layoutPath, second]);
+            const inLayout = provider.provideReferences(layout, position, { includeDeclaration: false })![0]!.range as Range;
+            assert.equal(layout.getText().slice(layout.offsetAt(inLayout.start), layout.offsetAt(inLayout.end)), '"resource.app.header"');
+        } finally {
+            rmSync(join(app, "ui", "pdf"), { recursive: true });
+        }
+    });
+
+    it("lists the layouts that use an entry from the app's resource file, and nothing away from an id", () => {
+        // Found from a resource file, layouts are the app's saved ones.
+        mkdirSync(join(layoutPath, ".."), { recursive: true });
+        writeFileSync(layoutPath, layoutText);
+        const resourceFile = new FakeDocument(appTexts, readFileSync(appTexts, "utf8"));
+        const provider = fake.references[1]!.provider;
+        let fromEntry;
+        try {
+            fromEntry = provider.provideReferences(resourceFile, at(resourceFile, '"resource.app.header"', 3), { includeDeclaration: false }) ?? [];
+        } finally {
+            rmSync(layoutPath);
+        }
+        assert.deepEqual(
+            fromEntry.map((location) => location.uri.fsPath),
+            [layoutPath]
+        );
+        assert.equal(provider.provideReferences(resourceFile, at(resourceFile, '"Overskrift"', 3), { includeDeclaration: false }), undefined);
+        assert.equal(provider.provideReferences(layout, at(layout, '"custom-header-text"', 3), { includeDeclaration: false }), undefined);
     });
 });
 

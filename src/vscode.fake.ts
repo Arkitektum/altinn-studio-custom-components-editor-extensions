@@ -46,8 +46,8 @@ export class Uri {
 
 export class Location {
     readonly uri: Uri;
-    readonly range: Position;
-    constructor(uri: Uri, range: Position) {
+    readonly range: Position | Range;
+    constructor(uri: Uri, range: Position | Range) {
         this.uri = uri;
         this.range = range;
     }
@@ -221,6 +221,10 @@ export const fake = {
         provider: { provideCodeActions(d: FakeDocument, r: Range): CodeAction[] };
         metadata: unknown;
     }[],
+    references: [] as {
+        selector: DocumentFilter;
+        provider: { provideReferences(d: FakeDocument, p: Position, c: { includeDeclaration: boolean }): Location[] | undefined };
+    }[],
     rename: [] as {
         selector: DocumentFilter;
         provider: {
@@ -252,6 +256,7 @@ export const fake = {
         this.inlayHints = [];
         this.definition = [];
         this.rename = [];
+        this.references = [];
         this.codeActions = [];
         this.diagnostics.clear();
         this.commands.clear();
@@ -286,6 +291,10 @@ export const languages = {
     },
     registerCodeActionsProvider: (selector: DocumentFilter, provider: (typeof fake.codeActions)[number]["provider"], metadata: unknown) => {
         fake.codeActions.push({ selector, provider, metadata });
+        return disposable;
+    },
+    registerReferenceProvider: (selector: DocumentFilter, provider: (typeof fake.references)[number]["provider"]) => {
+        fake.references.push({ selector, provider });
         return disposable;
     },
     registerRenameProvider: (selector: DocumentFilter, provider: (typeof fake.rename)[number]["provider"]) => {
