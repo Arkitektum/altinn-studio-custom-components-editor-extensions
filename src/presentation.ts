@@ -269,14 +269,15 @@ export function languageName(language: string): string {
     return LANGUAGE_NAMES[language] ?? language;
 }
 
-/** A value made safe for one Markdown table cell: pipes escaped, line breaks kept as <br>, empty shown as such. */
+/** A value made safe for one Markdown table cell: Markdown characters and pipes escaped, line breaks kept as <br>, empty shown as such. */
 function tableCell(value: string): string {
     if (value === "") {
         return "_(empty)_";
     }
-    return escapeMarkdown(value).replace(/\|/g, "\\|").replace(/\r?\n/g, "<br>");
+    return escapeMarkdown(value).replace(/\r?\n/g, "<br>");
 }
 
+/** Backslash-escapes Markdown characters, the backslash itself and the table pipe included, in one pass. */
 function escapeMarkdown(value: string): string {
-    return value.replace(/[\\`*_{}[\]<>#]/g, "\\$&");
+    return value.replace(/[\\`*_{}[\]<>#|]/g, "\\$&");
 }

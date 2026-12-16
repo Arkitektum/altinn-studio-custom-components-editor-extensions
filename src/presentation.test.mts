@@ -108,6 +108,11 @@ describe("hoverMarkdown", () => {
         assert.match(markdown, /^\*\*a\\_b\.c\*\*/);
         assert.match(markdown, /\| Nynorsk \| \\<b\\>\\\*x\\\*\\<\/b\\><br>next \| App \|/);
     });
+
+    it("escapes a backslash so it cannot unescape the pipe after it", () => {
+        const markdown = hoverMarkdown({ id: "a", values: [{ language: "nb", value: "C:\\|x", source: "app" }] }, undefined);
+        assert.ok(markdown.includes("| Bokmål | C:\\\\\\|x | App |"), markdown);
+    });
 });
 
 describe("textRows", () => {
