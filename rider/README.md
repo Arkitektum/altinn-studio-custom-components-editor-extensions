@@ -19,6 +19,12 @@ Needs Rider 2025.3 or later, Node.js on `PATH`, and LSP4IJ 0.30.3 or later.
 3. Open Settings, Languages & Frameworks, Language Servers (LSP4IJ), and add a language server (the **+** button). Choose **Import template...** and pick the `lsp4ij-template` folder from the download.
 4. On the Server tab, set **Working directory** to the unzipped `language-server` folder, the one with `server.js` in it. Leave the command as it is (`node server.js --stdio`): it finds `server.js` there. Choose OK.
 
+## Updates
+
+Rider does not update a language server it runs from a folder, so the server looks for a newer release itself. Once a day, 10 seconds after Rider starts it, it asks GitHub for the latest release. If it is newer, a notification offers **Open release**, which opens the release page in the browser, or **Skip this version**. To update, download the new zip from that page and unzip it over the old `language-server` folder, then restart the server from the Language Servers tool window or restart Rider. The template and the working directory stay as they are.
+
+The time of the last check and a skipped version are kept in `update-check.json` in the `language-server` folder. The server knows its version from the `package.json` beside `server.js`. To turn the check off, add `{ "updateCheck": false }` to the server's initialization options in LSP4IJ. Visual Studio, which runs the same server, gets updates from its gallery instead (see [`../visualstudio/README.md`](../visualstudio/README.md#updates)).
+
 ## Test sheet
 
 For a teammate with Rider. Please report the answers to each numbered question.

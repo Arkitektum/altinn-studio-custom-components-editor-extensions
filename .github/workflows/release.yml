@@ -58,7 +58,7 @@ jobs:
             - name: Package the VS Code extension
               run: yarn package
 
-            # The same files as CI's language-server artifact: the server, the LSP4IJ template for Rider, and the licence.
+            # The same files as CI's language-server artifact: the server, the LSP4IJ template for Rider, the licence and package.json.
             - name: Package the language server for Rider
               run: |
                   version="$(node -p "require('./package.json').version")"
@@ -67,6 +67,8 @@ jobs:
                   rm release/language-server/extension.js
                   cp -r rider/altinn-custom-components release/language-server/lsp4ij-template
                   cp LICENSE release/language-server/
+                  # Its version, which the server compares with the latest release to offer an update.
+                  cp package.json release/language-server/
                   (cd release && zip -r "altinn-studio-custom-components-language-server-$version.zip" language-server)
                   rm -r release/language-server
                   cp ./*.vsix release/

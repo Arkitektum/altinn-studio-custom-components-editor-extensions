@@ -55,7 +55,7 @@ VS Code does not update an extension installed from a file, so the extension loo
 
 Turn the daily check off with `altinnCustomComponents.updateCheck.enabled`. A newer release can also be installed by hand, the same way as the first one.
 
-Visual Studio offers updates itself once its gallery address is added, see [`visualstudio/README.md`](visualstudio/README.md#updates).
+Visual Studio offers updates itself once its gallery address is added, see [`visualstudio/README.md`](visualstudio/README.md#updates). In Rider the language server offers the release page of a newer release, see [`rider/README.md`](rider/README.md#updates).
 
 ## Settings
 

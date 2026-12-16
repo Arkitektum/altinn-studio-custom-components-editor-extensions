@@ -386,7 +386,7 @@ async function installRelease(release: Release): Promise<void> {
         await vscode.window.withProgress(
             { location: vscode.ProgressLocation.Notification, title: `Installing Altinn Custom Components ${release.version}` },
             async () => {
-                const response = await fetch(release.vsixUrl, { signal: AbortSignal.timeout(60_000) });
+                const response = await fetch(release.assetUrl, { signal: AbortSignal.timeout(60_000) });
                 if (!response.ok) {
                     throw new Error(`the download answered ${response.status}`);
                 }

@@ -6,12 +6,14 @@ import {
     INSTALL,
     LAST_CHECK_KEY,
     LATEST_RELEASE_URL,
+    OPEN_RELEASE,
     RELEASE_NOTES,
     SKIP,
     SKIPPED_VERSION_KEY,
     checkForUpdate,
     fetchLatestRelease,
     isNewer,
+    languageServerAssetName,
     parseVersion,
     readRelease
 } from "./updateCheck.ts";
@@ -28,13 +30,14 @@ function releaseJson(overrides: Record<string, unknown> = {}): Record<string, un
         prerelease: false,
         assets: [
             { name: "altinn-studio-custom-components-visualstudio-1.3.0.vsix", browser_download_url: `${DOWNLOAD}vs.vsix` },
-            { name: "altinn-studio-custom-components-vscode-1.3.0.vsix", browser_download_url: `${DOWNLOAD}vscode.vsix` }
+            { name: "altinn-studio-custom-components-vscode-1.3.0.vsix", browser_download_url: `${DOWNLOAD}vscode.vsix` },
+            { name: "altinn-studio-custom-components-language-server-1.3.0.zip", browser_download_url: `${DOWNLOAD}server.zip` }
         ],
         ...overrides
     };
 }
 
-const RELEASE: Release = { version: "1.3.0", pageUrl: PAGE, vsixUrl: `${DOWNLOAD}vscode.vsix` };
+const RELEASE: Release = { version: "1.3.0", pageUrl: PAGE, assetUrl: `${DOWNLOAD}vscode.vsix` };
 
 /** A host that records what the check did, answering each message with `answer`. */
 function host(options: { release?: Release | Error; answer?: string; state?: Record<string, unknown>; now?: number } = {}) {
@@ -81,6 +84,10 @@ describe("readRelease", () => {
         assert.deepEqual(readRelease(releaseJson()), RELEASE);
     });
 
+    it("takes the language server instead when asked for it", () => {
+        assert.deepEqual(readRelease(releaseJson(), languageServerAssetName), { ...RELEASE, assetUrl: `${DOWNLOAD}server.zip` });
+    });
+
     it("leaves out drafts, pre-releases and releases without the VS Code extension", () => {
         assert.equal(readRelease(releaseJson({ draft: true })), undefined);
         assert.equal(readRelease(releaseJson({ prerelease: true })), undefined);
@@ -98,14 +105,14 @@ describe("fetchLatestRelease", () => {
             requests.push({ url, headers: init.headers });
             return new Response(JSON.stringify(releaseJson()), { status: 200 });
         }) as unknown as typeof fetch;
-        assert.deepEqual(await fetchLatestRelease(fetchImpl), RELEASE);
+        assert.deepEqual(await fetchLatestRelease(undefined, fetchImpl), RELEASE);
         assert.equal(requests[0]?.url, LATEST_RELEASE_URL);
         assert.equal((requests[0]?.headers as Record<string, string>).Accept, "application/vnd.github+json");
     });
 
     it("fails on an error answer", async () => {
         const fetchImpl = (async () => new Response("{}", { status: 403 })) as unknown as typeof fetch;
-        await assert.rejects(fetchLatestRelease(fetchImpl), /403/);
+        await assert.rejects(fetchLatestRelease(undefined, fetchImpl), /403/);
     });
 });
 
@@ -166,6 +173,16 @@ describe("checkForUpdate at startup", () => {
         const newer = host({ state: { [SKIPPED_VERSION_KEY]: "1.2.5" } });
         await checkForUpdate(newer.fake, "1.2.0", false);
         assert.equal(newer.calls.asked.length, 1);
+    });
+});
+
+describe("checkForUpdate without an install", () => {
+    it("offers the release page and skip, and opens the page", async () => {
+        const { fake, calls } = host({ answer: OPEN_RELEASE });
+        delete fake.install;
+        await checkForUpdate(fake, "1.2.0", false);
+        assert.deepEqual(calls.asked[0]?.actions, [OPEN_RELEASE, SKIP]);
+        assert.deepEqual(calls.opened, [PAGE]);
     });
 });
 

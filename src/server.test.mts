@@ -71,7 +71,11 @@ describe("server.ts", () => {
         const uri = pathToFileURL(join(app, "ui", "layouts", "Page.json")).href;
 
         const server = startServer();
-        const initialized = await server.request("initialize", { clientInfo: { name: "test" }, capabilities: {} });
+        const initialized = await server.request("initialize", {
+            clientInfo: { name: "test" },
+            capabilities: {},
+            initializationOptions: { updateCheck: false }
+        });
         assert.equal((initialized.result as { capabilities: { hoverProvider: boolean } }).capabilities.hoverProvider, true);
         server.notify("initialized", {});
         server.notify("textDocument/didOpen", { textDocument: { uri, languageId: "json", version: 1, text: layout } });

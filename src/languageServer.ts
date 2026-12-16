@@ -1,4 +1,5 @@
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 
 import type { AppTexts, TextInfo } from "./appTexts.ts";
@@ -25,7 +26,9 @@ import type { CopiedEntry } from "./resourceCopies.ts";
 import { ERROR_CODES } from "./jsonRpc.ts";
 import type { JsonRpcMessage } from "./jsonRpc.ts";
 import type { JsonString } from "./jsonTree.ts";
+import type { Release } from "./updateCheck.ts";
 import { TextStore } from "./textStore.ts";
+import { checkForUpdate } from "./updateCheck.ts";
 import { definitionTargets } from "./appTexts.ts";
 import { findDataBindingAt } from "./dataModels.ts";
 import { findResourceFile } from "./textStore.ts";
@@ -67,6 +70,20 @@ interface OpenDocument {
     version: number;
 }
 
+/** What the server needs to look for a newer release once the editor has started it. Left out, it never looks. */
+export interface ServerUpdateCheck {
+    currentVersion: string;
+    /** The file the time of the last check and a skipped version are kept in. */
+    statePath: string;
+    latestRelease(): Promise<Release | undefined>;
+    /** How long after the editor's `initialized` the check waits. */
+    delayMs: number;
+    now?(): number;
+}
+
+/** The name our Visual Studio extension gives in `initialize`. Visual Studio has its own gallery for updates. */
+const VISUAL_STUDIO_CLIENT = "Visual Studio";
+
 export class LayoutLanguageServer {
     private readonly documents: Map<string, OpenDocument> = new Map();
     private readonly store: TextStore;
@@ -80,9 +97,24 @@ export class LayoutLanguageServer {
     private inlinePreviewMaxLength = 40;
     private diagnosticsEnabled = true;
     private readonly log: (line: string) => void;
+    /** Writes a message of the server's own to the editor. Without it the server only answers. */
+    private readonly send: ((message: JsonRpcMessage) => void) | undefined;
+    private readonly updateCheck: ServerUpdateCheck | undefined;
+    private updateCheckWanted = false;
+    private canShowDocument = false;
+    private nextRequestId = 1;
+    private readonly pendingRequests: Map<string, (result: unknown) => void> = new Map();
+    private updateTimer: ReturnType<typeof setTimeout> | undefined;
+    /** Settles when the update check has run, for tests. */
+    updateCheckDone: Promise<void> | undefined;
 
-    constructor(log: (line: string) => void = () => undefined) {
+    constructor(
+        log: (line: string) => void = () => undefined,
+        options: { send?: (message: JsonRpcMessage) => void; updateCheck?: ServerUpdateCheck } = {}
+    ) {
         this.log = log;
+        this.send = options.send;
+        this.updateCheck = options.updateCheck;
         this.store = new TextStore({ openDocument: (path) => this.documents.get(path) });
     }
 
@@ -93,6 +125,13 @@ export class LayoutLanguageServer {
 
     /** The answer to a message, or undefined for a notification. Never throws: a failing request is answered with an error. */
     handle(message: JsonRpcMessage): JsonRpcMessage | undefined {
+        // The editor's answer to one of the server's own requests.
+        if (message.method === undefined && typeof message.id === "string" && this.pendingRequests.has(message.id)) {
+            const resolve = this.pendingRequests.get(message.id)!;
+            this.pendingRequests.delete(message.id);
+            resolve(message.error ? undefined : message.result);
+            return undefined;
+        }
         const isRequest = message.id !== undefined && message.id !== null && typeof message.method === "string";
         try {
             const result = this.dispatch(message);
@@ -132,6 +171,9 @@ export class LayoutLanguageServer {
                 if (typeof options.diagnosticsEnabled === "boolean") {
                     this.diagnosticsEnabled = options.diagnosticsEnabled;
                 }
+                this.updateCheckWanted = client?.name !== VISUAL_STUDIO_CLIENT && options.updateCheck !== false;
+                const capabilities = params.capabilities as { window?: { showDocument?: { support?: boolean } } } | undefined;
+                this.canShowDocument = capabilities?.window?.showDocument?.support === true;
                 this.log(`initialize from ${client?.name ?? "an unnamed client"} ${client?.version ?? ""}`.trim());
                 return {
                     capabilities: {
@@ -148,8 +190,12 @@ export class LayoutLanguageServer {
                     serverInfo: { name: "Altinn Custom Components language server" }
                 };
             }
+            case "initialized":
+                this.scheduleUpdateCheck();
+                return undefined;
             case "shutdown":
                 this.shutdownRequested = true;
+                clearTimeout(this.updateTimer);
                 return null;
             case "textDocument/didOpen": {
                 const document = params.textDocument as { uri: string; text: string; version: number };
@@ -219,6 +265,62 @@ export class LayoutLanguageServer {
                 }
                 return undefined;
         }
+    }
+
+    /**
+     * Rider gets no updates for a language server it runs from a folder, so the server looks for a newer release itself,
+     * at most once a day, and offers its release page in a message. Not for Visual Studio, which has its gallery.
+     */
+    private scheduleUpdateCheck(): void {
+        const check = this.updateCheck;
+        if (!check || !this.send || !this.updateCheckWanted || this.updateTimer) {
+            return;
+        }
+        this.updateCheckDone = new Promise((resolve) => {
+            this.updateTimer = setTimeout(() => {
+                checkForUpdate(
+                    {
+                        now: check.now ?? (() => Date.now()),
+                        getState: (key) => readState(check.statePath)[key],
+                        setState: async (key, value) => writeState(check.statePath, { ...readState(check.statePath), [key]: value }),
+                        latestRelease: () => check.latestRelease(),
+                        ask: async (message, ...actions) => {
+                            const answer = await this.request("window/showMessageRequest", {
+                                type: 3,
+                                message,
+                                actions: actions.map((title) => ({ title }))
+                            });
+                            return (answer as { title?: string } | null | undefined)?.title;
+                        },
+                        open: (url) => {
+                            if (this.canShowDocument) {
+                                void this.request("window/showDocument", { uri: url, external: true });
+                            } else {
+                                this.send?.({
+                                    jsonrpc: "2.0",
+                                    method: "window/showMessage",
+                                    params: { type: 3, message: `Download it from ${url}` }
+                                });
+                            }
+                        }
+                    },
+                    check.currentVersion,
+                    false
+                )
+                    .catch((error: unknown) => this.log(`update check failed: ${error instanceof Error ? error.message : String(error)}`))
+                    .finally(resolve);
+            }, check.delayMs);
+            this.updateTimer.unref?.();
+        });
+    }
+
+    /** Sends a request of the server's own and resolves to the editor's answer, or undefined for an error. */
+    private request(method: string, params: unknown): Promise<unknown> {
+        const id = `altinn-${this.nextRequestId++}`;
+        return new Promise((resolve) => {
+            this.pendingRequests.set(id, resolve);
+            this.send?.({ jsonrpc: "2.0", id, method, params });
+        });
     }
 
     private hover(uri: string, position: Position): unknown {
@@ -572,4 +674,23 @@ export function positionAt(text: string, offset: number): Position {
     const before = text.slice(0, offset);
     const line = before.split("\n").length - 1;
     return { line, character: offset - (before.lastIndexOf("\n") + 1) };
+}
+
+/** The update check's state file, or nothing when it is missing or unreadable. */
+function readState(path: string): Record<string, unknown> {
+    try {
+        const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+        return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+    } catch {
+        return {};
+    }
+}
+
+/** Writes the state file. A folder the server may not write to only means the next start checks again. */
+function writeState(path: string, state: Record<string, unknown>): void {
+    try {
+        writeFileSync(path, `${JSON.stringify(state, null, 4)}\n`);
+    } catch {
+        // Nothing to do: the check still ran.
+    }
 }

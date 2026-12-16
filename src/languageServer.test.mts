@@ -705,3 +705,132 @@ describe("offsetAt and positionAt", () => {
         assert.equal(offsetAt(text, { line: 9, character: 0 }), text.length);
     });
 });
+
+// A lost answer would leave the check waiting forever, so this fails instead of hanging.
+describe("update check", { timeout: 5000 }, () => {
+    const RELEASE = { version: "1.3.0", pageUrl: "https://github.com/example/releases/tag/v1.3.0", assetUrl: "https://example/server.zip" };
+
+    /** A server that looks for updates at once, with what it sent and how often it asked GitHub. */
+    function updatingServer(state?: Record<string, unknown>) {
+        const folder = mkdtempSync(join(tmpdir(), "update-check-"));
+        const statePath = join(folder, "update-check.json");
+        if (state) {
+            writeFileSync(statePath, JSON.stringify(state));
+        }
+        const sent: JsonRpcMessage[] = [];
+        const calls = { fetched: 0 };
+        const server = new LayoutLanguageServer(undefined, {
+            send: (message) => void sent.push(message),
+            updateCheck: {
+                currentVersion: "1.2.0",
+                statePath,
+                delayMs: 0,
+                now: () => 1_000_000_000_000,
+                latestRelease: async () => (calls.fetched++, RELEASE)
+            }
+        });
+        const start = (params: Record<string, unknown>): void => {
+            request(server, "initialize", params);
+            server.handle({ jsonrpc: "2.0", method: "initialized", params: {} });
+        };
+        /** Waits for the server's next message of its own. */
+        const next = async (count: number): Promise<JsonRpcMessage> => {
+            for (let i = 0; i < 100 && sent.length < count; i++) {
+                await new Promise((resolve) => setTimeout(resolve, 5));
+            }
+            assert.ok(sent[count - 1], `the server sent ${sent.length} messages, not ${count}`);
+            return sent[count - 1]!;
+        };
+        const answer = (message: JsonRpcMessage, result: unknown): void => void server.handle({ jsonrpc: "2.0", id: message.id, result });
+        const cleanup = (): void => rmSync(folder, { recursive: true, force: true });
+        return { server, sent, calls, statePath, start, next, answer, cleanup };
+    }
+
+    it("offers the release page in Rider and opens it in the browser", async () => {
+        const rider = updatingServer();
+        try {
+            rider.start({ clientInfo: { name: "JetBrains Rider" }, capabilities: { window: { showDocument: { support: true } } } });
+            const offer = await rider.next(1);
+            assert.equal(offer.method, "window/showMessageRequest");
+            assert.deepEqual(offer.params, {
+                type: 3,
+                message: "Altinn Custom Components 1.3.0 is available. You have 1.2.0.",
+                actions: [{ title: "Open release" }, { title: "Skip this version" }]
+            });
+            rider.answer(offer, { title: "Open release" });
+            const open = await rider.next(2);
+            assert.equal(open.method, "window/showDocument");
+            assert.deepEqual(open.params, { uri: RELEASE.pageUrl, external: true });
+            rider.answer(open, { success: true });
+            await rider.server.updateCheckDone;
+            assert.equal(typeof JSON.parse(readFileSync(rider.statePath, "utf8"))["updateCheck.lastCheck"], "number");
+        } finally {
+            rider.cleanup();
+        }
+    });
+
+    it("gives the address in a message when the editor cannot open it", async () => {
+        const plain = updatingServer();
+        try {
+            plain.start({ clientInfo: { name: "Other" }, capabilities: {} });
+            plain.answer(await plain.next(1), { title: "Open release" });
+            const message = await plain.next(2);
+            assert.equal(message.method, "window/showMessage");
+            assert.equal(message.id, undefined);
+            assert.match((message.params as { message: string }).message, /Download it from https:\/\/github\.com\/example\/releases\/tag\/v1\.3\.0/);
+        } finally {
+            plain.cleanup();
+        }
+    });
+
+    it("remembers a skipped version in its folder", async () => {
+        const skip = updatingServer();
+        try {
+            skip.start({ capabilities: {} });
+            skip.answer(await skip.next(1), { title: "Skip this version" });
+            await skip.server.updateCheckDone;
+            assert.equal(JSON.parse(readFileSync(skip.statePath, "utf8"))["updateCheck.skippedVersion"], "1.3.0");
+            assert.equal(skip.sent.length, 1);
+        } finally {
+            skip.cleanup();
+        }
+    });
+
+    it("leaves Visual Studio to its gallery, and can be switched off", async () => {
+        for (const params of [
+            { clientInfo: { name: "Visual Studio" } },
+            { clientInfo: { name: "JetBrains Rider" }, initializationOptions: { updateCheck: false } }
+        ]) {
+            const quiet = updatingServer();
+            try {
+                quiet.start(params);
+                await new Promise((resolve) => setTimeout(resolve, 20));
+                assert.deepEqual([quiet.sent, quiet.calls.fetched, quiet.server.updateCheckDone], [[], 0, undefined]);
+            } finally {
+                quiet.cleanup();
+            }
+        }
+    });
+
+    it("checks at most once a day", async () => {
+        const recent = updatingServer({ "updateCheck.lastCheck": 1_000_000_000_000 - 1000 });
+        try {
+            recent.start({ capabilities: {} });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            assert.deepEqual([recent.sent, recent.calls.fetched], [[], 0]);
+        } finally {
+            recent.cleanup();
+        }
+    });
+
+    it("still answers ordinary requests while waiting for an answer of its own", async () => {
+        const busy = updatingServer();
+        try {
+            busy.start({ capabilities: {} });
+            await busy.next(1);
+            assert.equal(request(busy.server, "shutdown")?.result, null);
+        } finally {
+            busy.cleanup();
+        }
+    });
+});

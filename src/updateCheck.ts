@@ -9,14 +9,15 @@ export const SKIPPED_VERSION_KEY = "updateCheck.skippedVersion";
 
 export const INSTALL = "Install";
 export const RELEASE_NOTES = "Release notes";
+export const OPEN_RELEASE = "Open release";
 export const SKIP = "Skip this version";
 
 export interface Release {
     version: string;
     /** The release's page on GitHub. */
     pageUrl: string;
-    /** The VS Code extension attached to it. */
-    vsixUrl: string;
+    /** The file attached to it for this editor: the VS Code extension, or the language server for Rider. */
+    assetUrl: string;
 }
 
 /** What the check needs from the editor, so it can run without one. */
@@ -27,12 +28,17 @@ export interface UpdateHost {
     latestRelease(): Promise<Release | undefined>;
     /** Shows a message with buttons and resolves to the one chosen, or undefined when it is closed. */
     ask(message: string, ...actions: string[]): Thenable<string | undefined> | Promise<string | undefined>;
-    install(release: Release): Promise<void>;
+    /** Downloads and installs the release. Without it, as for the language server, the release page is offered instead. */
+    install?(release: Release): Promise<void>;
     open(url: string): void;
 }
 
 export function vsixAssetName(version: string): string {
     return `altinn-studio-custom-components-vscode-${version}.vsix`;
+}
+
+export function languageServerAssetName(version: string): string {
+    return `altinn-studio-custom-components-language-server-${version}.zip`;
 }
 
 /** `1.2.3` or `v1.2.3` as numbers. Anything else, a pre-release such as `1.3.0-alpha.1` included, is undefined. */
@@ -55,8 +61,8 @@ export function isNewer(candidate: string, current: string): boolean {
     return false;
 }
 
-/** The parts of a GitHub release response used here, or undefined when it is not a finished release with the VS Code extension attached. */
-export function readRelease(json: unknown): Release | undefined {
+/** The parts of a GitHub release response used here, or undefined when it is not a finished release with the named file attached. */
+export function readRelease(json: unknown, assetName: (version: string) => string = vsixAssetName): Release | undefined {
     if (typeof json !== "object" || json === null) {
         return undefined;
     }
@@ -69,12 +75,15 @@ export function readRelease(json: unknown): Release | undefined {
         return undefined;
     }
     const asset = (release.assets as { name?: unknown; browser_download_url?: unknown }[]).find(
-        (candidate) => candidate.name === vsixAssetName(version) && typeof candidate.browser_download_url === "string"
+        (candidate) => candidate.name === assetName(version) && typeof candidate.browser_download_url === "string"
     );
-    return asset ? { version, pageUrl: release.html_url, vsixUrl: asset.browser_download_url as string } : undefined;
+    return asset ? { version, pageUrl: release.html_url, assetUrl: asset.browser_download_url as string } : undefined;
 }
 
-export async function fetchLatestRelease(fetchImpl: typeof fetch = fetch): Promise<Release | undefined> {
+export async function fetchLatestRelease(
+    assetName: (version: string) => string = vsixAssetName,
+    fetchImpl: typeof fetch = fetch
+): Promise<Release | undefined> {
     const response = await fetchImpl(LATEST_RELEASE_URL, {
         headers: { Accept: "application/vnd.github+json", "User-Agent": "altinn-studio-custom-components-vscode" },
         signal: AbortSignal.timeout(10_000)
@@ -82,7 +91,7 @@ export async function fetchLatestRelease(fetchImpl: typeof fetch = fetch): Promi
     if (!response.ok) {
         throw new Error(`GitHub answered ${response.status}`);
     }
-    return readRelease(await response.json());
+    return readRelease(await response.json(), assetName);
 }
 
 /**
@@ -117,15 +126,15 @@ export async function checkForUpdate(host: UpdateHost, currentVersion: string, m
         return;
     }
 
+    const actions = host.install ? [INSTALL, RELEASE_NOTES] : [OPEN_RELEASE];
     const choice = await host.ask(
         `Altinn Custom Components ${release.version} is available. You have ${currentVersion}.`,
-        INSTALL,
-        RELEASE_NOTES,
+        ...actions,
         ...(manual ? [] : [SKIP])
     );
-    if (choice === INSTALL) {
+    if (choice === INSTALL && host.install) {
         await host.install(release);
-    } else if (choice === RELEASE_NOTES) {
+    } else if (choice === RELEASE_NOTES || choice === OPEN_RELEASE) {
         host.open(release.pageUrl);
     } else if (choice === SKIP) {
         await host.setState(SKIPPED_VERSION_KEY, release.version);

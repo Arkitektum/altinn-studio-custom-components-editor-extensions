@@ -69,6 +69,8 @@ jobs:
                   rm artifacts/language-server/extension.js
                   cp -r rider/altinn-custom-components artifacts/language-server/lsp4ij-template
                   cp LICENSE artifacts/language-server/
+                  # Its version, which the server compares with the latest release to offer an update.
+                  cp package.json artifacts/language-server/
 
             - name: Upload the language server
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
