@@ -145,14 +145,14 @@ Run `yarn build` again and reload that window (**Developer: Reload Window**) aft
 ### Releasing
 
 1. Raise `version` in `package.json`, add a section for it at the top of [`CHANGELOG.md`](CHANGELOG.md), and commit.
-2. Create a GitHub release tagged `v<version>`, with that section as its notes. The release workflow checks the tag against `package.json`, runs the checks and builds three files, each with the version in its name:
+2. Create a GitHub release tagged `v<version>`. Its description can be left empty: the workflow writes it. The release workflow checks the tag against `package.json`, writes the release text from the version's changelog section (and stops if there is none), runs the checks and builds three files, each with the version in its name:
     - `altinn-studio-custom-components-vscode-<version>.vsix`, the VS Code extension
     - `altinn-studio-custom-components-visualstudio-<version>.vsix`, the Visual Studio extension, built on Windows by the same job as the "Visual Studio extension" workflow
     - `altinn-studio-custom-components-language-server-<version>.zip`, the language server and the LSP4IJ template for Rider
 
     It also writes `altinn-studio-custom-components-visualstudio-gallery.xml`, the feed Visual Studio checks for updates, without a version in its name so the latest release's copy is always at the same address.
 
-3. After a reviewer approves the `release` environment, the workflow attaches the four files to the release. Only that last job may write to the repository.
+3. After a reviewer approves the `release` environment, the workflow attaches the four files to the release and replaces its description with the changelog section followed by the installation steps for that version's files ([`scripts/releaseNotes.mts`](scripts/releaseNotes.mts)). Only that last job may write to the repository. The GitHub Pages site is rebuilt after it.
 
 `package.json` holds the one version for all three: the Visual Studio project reads it from there too.
 

@@ -34,6 +34,19 @@ jobs:
                     exit 1
                   fi
 
+            # The release's text is the version's section of CHANGELOG.md with the installation steps after it. A version
+            # the changelog does not describe stops here, before anything is built.
+            - name: Write the release text from the changelog
+              run: node scripts/releaseNotes.mts notes/release-notes.md
+
+            - name: Keep the release text for the publish job
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: release-notes
+                  path: notes
+                  if-no-files-found: error
+                  retention-days: 1
+
             - name: Enable Corepack and activate Yarn 4
               run: |
                   corepack enable
@@ -117,3 +130,10 @@ jobs:
                   gh release upload "$TAG" downloads/release-files/* \
                       "downloads/altinn-studio-custom-components-visualstudio-$version.vsix" \
                       --repo "$GITHUB_REPOSITORY"
+
+            # Replaces whatever text the release was created with, so the changelog is the one place a release is described.
+            - name: Write the release text
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  TAG: ${{ github.event.release.tag_name }}
+              run: gh release edit "$TAG" --notes-file downloads/release-notes/release-notes.md --repo "$GITHUB_REPOSITORY"
