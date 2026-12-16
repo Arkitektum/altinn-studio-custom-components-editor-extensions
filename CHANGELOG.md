@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.3.0
+
+Find all references, more help in the app's resource files, warnings for data model paths, and update notifications in all three editors.
+
+### Find all references
+
+Shift+F12 in VS Code and Visual Studio, Alt+F7 in Rider, on a text id in a layout or on an entry's id in one of the app's resource files. It lists every layout of the app that names the id, in all its layout sets, after the id's entries in the resource files its texts come from. In Visual Studio the list opens in Peek.
+
+### Hover in the app's resource files
+
+Hovering an entry's id in `App/config/texts/resource.<lang>.json` shows the same table a layout's hover has, with the id's text in each of the app's languages and where each comes from, followed by the layouts that name it, or a line saying no layout does.
+
+### Unused entries in the app's resource files
+
+An entry nothing uses is faded, with a hint saying so. An entry is in use when a layout, the footer, an option list or the process names its id, when Altinn reads it itself, when it is the name of one of the app's pages, or when a component the app places builds it from the form data. Only ids the components package does not have are judged, since an app's text for a package id is a replacement the package reads.
+
+The rules come from the package's `textUsageRules.json`, the same ones the Statistics dashboard's Resource usage page follows. It is published from `@arkitektum/altinn-studio-custom-components` 17.17.0, so an app on an older version gets no such hints until it updates. There is no quick fix, since an unused text may be waiting for a layout that is not written yet. In Visual Studio the hints show as grey dots, not faded.
+
+### Light bulb in Visual Studio
+
+The hints on app copies of package texts in the resource files now have the light bulb in Visual Studio too (Ctrl+.), as in VS Code and Rider: remove that entry, or every copy in the file. One undo puts them back.
+
+### Warnings for unknown data model paths
+
+A path in `dataModelBindings` that the data model does not have gets a warning, in every editor. The model is the same one the path completion reads: the layout set's data type, or the `dataType` of an object binding. An index such as `eiendom[0]` is ignored. Where the model's list of paths stops short, under a type that contains itself or past the depth limit, nothing is judged, and a layout whose model is not found is not checked. The warnings are turned off with the other diagnostics, by `altinnCustomComponents.diagnostics.enabled`.
+
+### Update notifications
+
+From this release on, each editor tells you when a newer release is out.
+
+- **VS Code** checks GitHub once a day at startup and offers **Install**, **Release notes** or **Skip this version**. Install downloads the new `.vsix` and installs it, then offers to reload. **Altinn Custom Components: Check for Updates** in the command palette checks at once.
+- **Visual Studio** updates through its own Extensions window once the release feed is added under Tools, Options, Environment, Extensions, **Additional Extension Galleries**, with the URL `https://github.com/Arkitektum/altinn-studio-custom-components-editor-extensions/releases/latest/download/altinn-studio-custom-components-visualstudio-gallery.xml`. It is added once and always points to the latest release.
+- **Rider**: the language server checks once a day and shows a notification with **Open release** or **Skip this version**. The check is turned off with `{ "updateCheck": false }` in the server's initialization options in LSP4IJ.
+
+### Download site
+
+Downloads and install steps for each editor are on a GitHub Pages site, rebuilt after each release.
+
 ## 1.2.0
 
 ### Hover on resourceBindings keys
