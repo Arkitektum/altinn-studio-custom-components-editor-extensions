@@ -8,6 +8,7 @@ import {
     completionEntry,
     copiedMessage,
     describeSource,
+    duplicateMessage,
     entryHoverMarkdown,
     entryUsageMessage,
     hoverMarkdown,
@@ -19,7 +20,8 @@ import {
     textRows,
     unknownPathMessage,
     untranslatedMessage,
-    unusedEntryMessage
+    unusedEntryMessage,
+    usePackageIdTitle
 } from "./presentation.ts";
 import type { BindingKey } from "./bindingKeys.ts";
 import { buildAppTexts } from "./appTexts.ts";
@@ -131,6 +133,20 @@ describe("unusedEntryMessage", () => {
             unusedEntryMessage("app.old"),
             'Nothing uses "app.old": no layout, footer, option list or process of the app names it, and Altinn does not read it.'
         );
+    });
+});
+
+describe("duplicateMessage and usePackageIdTitle", () => {
+    it("names each package id, and says when other files name the id too", () => {
+        assert.equal(
+            duplicateMessage("app.roof", ["pkg.roof"], false),
+            'The components package has the same text as "app.roof" under "pkg.roof", so the app can use the package\'s id and remove its own text.'
+        );
+        assert.equal(
+            duplicateMessage("app.roof", ["pkg.a", "pkg.b", "pkg.c"], true),
+            'The components package has the same text as "app.roof" under "pkg.a", "pkg.b" or "pkg.c", so the app can use the package\'s id and remove its own text. The footer, an option list or the process names it too, so change those by hand.'
+        );
+        assert.equal(usePackageIdTitle("app.roof", "pkg.roof"), 'Use the package\'s "pkg.roof" instead of "app.roof"');
     });
 });
 

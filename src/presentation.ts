@@ -249,6 +249,22 @@ export function unusedEntryMessage(id: string): string {
     return `Nothing uses "${id}": no layout, footer, option list or process of the app names it, and Altinn does not read it.`;
 }
 
+/**
+ * The hint on an app-only id whose texts the package already has under an id of its own, in a layout and in the app's
+ * resource files. `namedOutsideLayouts` adds that the footer, an option list or the process names it too.
+ */
+export function duplicateMessage(id: string, packageIds: string[], namedOutsideLayouts: boolean): string {
+    const named = packageIds.map((packageId) => `"${packageId}"`);
+    const list = named.length > 1 ? `${named.slice(0, -1).join(", ")} or ${named[named.length - 1]}` : named[0];
+    const outside = namedOutsideLayouts ? " The footer, an option list or the process names it too, so change those by hand." : "";
+    return `The components package has the same text as "${id}" under ${list}, so the app can use the package's id and remove its own text.${outside}`;
+}
+
+/** The quick fix that switches the layouts to a package id and removes the app's entries for its own. */
+export function usePackageIdTitle(id: string, packageId: string): string {
+    return `Use the package's "${packageId}" instead of "${id}"`;
+}
+
 /** The quick fix that removes one copied entry. */
 export function removeCopyTitle(id: string): string {
     return `Remove the app's copy of "${id}"`;

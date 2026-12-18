@@ -133,12 +133,17 @@ internal sealed class RemoveCopyAction : ISuggestedAction
 
     public string? InputGestureText => null;
 
-    /// <summary>The action, or null when the server's answer has no title or no edits to this file.</summary>
+    /// <summary>
+    /// The action, or null when the server's answer has no title or no edits to this file. An action that also changes
+    /// other files is left out too, such as switching to a package id, which edits the app's layouts: only this buffer
+    /// can be edited here, and applying part of it would remove the text the layouts still name.
+    /// </summary>
     public static RemoveCopyAction? From(JToken action, string uri, ITextSnapshot snapshot, ITextBuffer buffer)
     {
         string? title = (string?)action["title"];
-        JArray? changes = action["edit"]?["changes"]?[uri] as JArray;
-        if (title is null || changes is null || changes.Count == 0)
+        JObject? files = action["edit"]?["changes"] as JObject;
+        JArray? changes = files?[uri] as JArray;
+        if (title is null || changes is null || changes.Count == 0 || files!.Count > 1)
         {
             return null;
         }

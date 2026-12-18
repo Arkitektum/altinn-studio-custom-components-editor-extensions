@@ -7,7 +7,16 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { tmpdir } from "node:os";
 
 import { ExtensionMode, FakeDocument, Position, Range, fake } from "./vscode.fake.ts";
-import { copiedEntryMessage, copiedMessage, removeAllCopiesTitle, removeCopyTitle, unknownPathMessage, unusedEntryMessage } from "./presentation.ts";
+import {
+    copiedEntryMessage,
+    copiedMessage,
+    duplicateMessage,
+    removeAllCopiesTitle,
+    removeCopyTitle,
+    unknownPathMessage,
+    unusedEntryMessage,
+    usePackageIdTitle
+} from "./presentation.ts";
 
 // The extension imports "vscode", which only exists inside the editor. Here it is the fake beside this file.
 registerHooks({
@@ -414,6 +423,96 @@ describe("unused entries in the app's resource file", () => {
         } finally {
             rmSync(rules, { force: true });
             rmSync(layoutPath, { force: true });
+        }
+    });
+});
+
+describe("app texts the package has under another id", () => {
+    it("hints in the resource file and the layout, and switches the layouts to the package id and removes the entry", async () => {
+        const rules = join(app, "wwwroot", "altinn-studio-custom-components", "textUsageRules.json");
+        write(rules, { answeredByAltinn: ["appName"], formDataResourceIdPatterns: {} });
+        const pageText = layoutText.replace("resource.app.header", "app.copy");
+        const footer = join(app, "ui", "footer.json");
+        mkdirSync(join(layoutPath, ".."), { recursive: true });
+        writeFileSync(layoutPath, pageText);
+        const resourceText = JSON.stringify(
+            {
+                language: "nb",
+                resources: [
+                    { id: "app.copy", value: "Bare i pakken" },
+                    { id: "appName", value: "Bare i pakken" },
+                    { id: "resource.local.title", value: "Tittel fra appen" }
+                ]
+            },
+            null,
+            4
+        );
+        writeFileSync(appTexts, resourceText);
+        try {
+            const message = duplicateMessage("app.copy", ["resource.package.only"], false);
+            const document = new FakeDocument(appTexts, resourceText);
+            const page = new FakeDocument(layoutPath, pageText);
+            fake.documents.splice(0, fake.documents.length, page, document);
+            fake.listeners.open.forEach((listener) => listener(document));
+            fake.listeners.open.forEach((listener) => listener(page));
+            await sleep(400);
+            // appName is read by Altinn, so it gets no hint.
+            assert.deepEqual(
+                (fake.diagnostics.get(document.uri.toString()) ?? []).map((diagnostic) => diagnostic.message),
+                [message]
+            );
+            assert.ok((fake.diagnostics.get(page.uri.toString()) ?? []).some((diagnostic) => diagnostic.message === message));
+
+            const [, inResources, inLayouts] = fake.codeActions;
+            assert.deepEqual(
+                [inResources?.selector.pattern, inLayouts?.selector.pattern],
+                ["**/App/config/texts/resource.*.json", "**/App/ui/**/layouts/*.json"]
+            );
+            const fromEntry = at(document, '"app.copy"', 3);
+            const fromLayout = at(page, '"app.copy"', 3);
+            for (const actions of [
+                inResources!.provider.provideCodeActions(document, new Range(fromEntry, fromEntry)),
+                inLayouts!.provider.provideCodeActions(page, new Range(fromLayout, fromLayout))
+            ]) {
+                assert.deepEqual(
+                    actions.map((action) => [action.title, action.kind, action.isPreferred]),
+                    [[usePackageIdTitle("app.copy", "resource.package.only"), "quickfix", true]]
+                );
+                const replacements = (actions[0]?.edit as { replacements: { uri: { fsPath: string }; range: Range; newText: string }[] })
+                    .replacements;
+                const applied = (path: string, source: FakeDocument): string =>
+                    replacements
+                        .filter((replacement) => replacement.uri.fsPath === path)
+                        .map((replacement) => ({
+                            from: source.offsetAt(replacement.range.start),
+                            to: source.offsetAt(replacement.range.end),
+                            newText: replacement.newText
+                        }))
+                        .sort((a, b) => b.from - a.from)
+                        .reduce((current, change) => current.slice(0, change.from) + change.newText + current.slice(change.to), source.getText());
+                assert.equal(applied(layoutPath, page), layoutText.replace('"resource.app.header"', '"resource.package.only"'));
+                assert.deepEqual(
+                    (JSON.parse(applied(appTexts, document)) as { resources: { id: string }[] }).resources.map((entry) => entry.id),
+                    ["appName", "resource.local.title"]
+                );
+            }
+            const own = at(document, '"resource.local.title"', 3);
+            assert.deepEqual(inResources!.provider.provideCodeActions(document, new Range(own, own)), []);
+
+            // The footer is not changed by the fix, so an id it names keeps the hint, with a word on it, and gets no fix.
+            write(footer, { footer: [{ type: "Text", title: "app.copy" }] });
+            fake.listeners.open.forEach((listener) => listener(document));
+            await sleep(400);
+            assert.deepEqual(
+                (fake.diagnostics.get(document.uri.toString()) ?? []).map((diagnostic) => diagnostic.message),
+                [duplicateMessage("app.copy", ["resource.package.only"], true)]
+            );
+            assert.deepEqual(inResources!.provider.provideCodeActions(document, new Range(fromEntry, fromEntry)), []);
+        } finally {
+            rmSync(footer, { force: true });
+            rmSync(rules, { force: true });
+            rmSync(layoutPath, { force: true });
+            writeAppTexts();
         }
     });
 });

@@ -8,12 +8,14 @@ import { tmpdir } from "node:os";
 import { LayoutLanguageServer, offsetAt, positionAt } from "./languageServer.ts";
 import {
     copiedEntryMessage,
+    duplicateMessage,
     missingMessage,
     removeAllCopiesTitle,
     removeCopyTitle,
     unknownPathMessage,
     untranslatedMessage,
-    unusedEntryMessage
+    unusedEntryMessage,
+    usePackageIdTitle
 } from "./presentation.ts";
 import type { JsonRpcMessage } from "./jsonRpc.ts";
 
@@ -734,6 +736,75 @@ describe("copies of package texts in the app's resource file", () => {
         } finally {
             write(appTexts, original);
             write(packageNb, originalPackage);
+        }
+    });
+});
+
+describe("app texts the package has under another id", () => {
+    it("hints in the resource file and the layout, and offers switching every file to the package id", () => {
+        const original = readFileSync(appTexts, "utf8");
+        const rules = join(app, "wwwroot", "altinn-studio-custom-components", "textUsageRules.json");
+        write(rules, { answeredByAltinn: [], formDataResourceIdPatterns: {} });
+        write(appTexts, {
+            language: "nb",
+            resources: [
+                { id: "app.title", value: "Pakkens tittel" },
+                { id: "app.own", value: "Egen" }
+            ]
+        });
+        // app.own is named too, so it is not hinted as unused.
+        const pageText = layoutText.replace('"resource.unknown.text"', '"app.title"').replace('"resource.unknown"', '"app.own"');
+        const footer = join(app, "ui", "footer.json");
+        write(layoutPath, pageText);
+        try {
+            const text = readFileSync(appTexts, "utf8");
+            const uri = pathToFileURL(appTexts).href;
+            const server = new LayoutLanguageServer();
+            const message = duplicateMessage("app.title", ["resource.title"], false);
+            const messages = (target: string) =>
+                (request(server, "textDocument/diagnostic", { textDocument: { uri: target } })?.result as { items: { message: string }[] }).items.map(
+                    (item) => item.message
+                );
+            assert.deepEqual(messages(uri), [message]);
+            assert.ok(messages(layoutUri).includes(message));
+
+            type Edit = { range: { start: never; end: never }; newText: string };
+            type Action = { title: string; kind: string; isPreferred: boolean; edit: { changes: Record<string, Edit[]> } };
+            const actionsAt = (target: string, source: string, quoted: string) =>
+                request(server, "textDocument/codeAction", {
+                    textDocument: { uri: target },
+                    range: { start: at(source, quoted), end: at(source, quoted) },
+                    context: { diagnostics: [] }
+                })?.result as Action[];
+            const apply = (source: string, edits: Edit[]) =>
+                edits
+                    .map((edit) => ({ from: offsetAt(source, edit.range.start), to: offsetAt(source, edit.range.end), newText: edit.newText }))
+                    .sort((a, b) => b.from - a.from)
+                    .reduce((result, edit) => result.slice(0, edit.from) + edit.newText + result.slice(edit.to), source);
+            for (const actions of [actionsAt(uri, text, '"app.title"'), actionsAt(layoutUri, pageText, '"app.title"')]) {
+                assert.deepEqual(
+                    actions.map((action) => [action.title, action.kind, action.isPreferred]),
+                    [[usePackageIdTitle("app.title", "resource.title"), "quickfix", true]]
+                );
+                const { changes } = actions[0]!.edit;
+                assert.deepEqual(Object.keys(changes).sort(), [layoutUri, uri].sort());
+                assert.equal(apply(pageText, changes[layoutUri]!), pageText.replace('"app.title"', '"resource.title"'));
+                assert.deepEqual(
+                    (JSON.parse(apply(text, changes[uri]!)) as { resources: { id: string }[] }).resources.map((entry) => entry.id),
+                    ["app.own"]
+                );
+            }
+            assert.deepEqual(actionsAt(uri, text, '"app.own"'), []);
+
+            // The footer is not changed by the fix, so an id it names keeps the hint, with a word on it, and gets no fix.
+            write(footer, { footer: [{ type: "Text", title: "app.title" }] });
+            assert.deepEqual(messages(uri), [duplicateMessage("app.title", ["resource.title"], true)]);
+            assert.deepEqual(actionsAt(uri, text, '"app.title"'), []);
+        } finally {
+            rmSync(rules, { force: true });
+            rmSync(footer, { force: true });
+            write(appTexts, original);
+            write(layoutPath, layoutText);
         }
     });
 });

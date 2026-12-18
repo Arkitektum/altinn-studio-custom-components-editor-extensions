@@ -10,6 +10,7 @@ import {
     bindingKeyMarkdown,
     completionEntry,
     copiedEntryMessage,
+    duplicateMessage,
     entryHoverMarkdown,
     entryUsageMessage,
     hoverMarkdown,
@@ -18,10 +19,13 @@ import {
     removeAllCopiesTitle,
     removeCopyTitle,
     textRows,
-    unusedEntryMessage
+    unusedEntryMessage,
+    usePackageIdTitle
 } from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
+import { duplicateEntryIds, findPackageDuplicates, planUsePackageId } from "./packageDuplicates.ts";
 import { entryUsage, referenceIdInLayout, referenceIdInResourceFile, referenceLocations } from "./textUsages.ts";
+import { findAppFolder, findResourceFile } from "./textStore.ts";
 import { findCopiedEntries, removalEdits } from "./resourceCopies.ts";
 import { findTextUses, findUnusedEntries } from "./unusedTexts.ts";
 import { planRename, renameRefusal } from "./rename.ts";
@@ -30,14 +34,15 @@ import type { BindingKeyHover } from "./presentation.ts";
 import type { CopiedEntry } from "./resourceCopies.ts";
 import { ERROR_CODES } from "./jsonRpc.ts";
 import type { EntryUsage } from "./textUsages.ts";
+import type { FileEdits } from "./rename.ts";
 import type { JsonRpcMessage } from "./jsonRpc.ts";
 import type { JsonString } from "./jsonTree.ts";
+import type { PackageDuplicate } from "./packageDuplicates.ts";
 import type { Release } from "./updateCheck.ts";
 import { TextStore } from "./textStore.ts";
 import { checkForUpdate } from "./updateCheck.ts";
 import { definitionTargets } from "./appTexts.ts";
 import { findDataBindingAt } from "./dataModels.ts";
-import { findResourceFile } from "./textStore.ts";
 import { isLayoutPath } from "./textStore.ts";
 import { layoutDiagnostics } from "./layoutDiagnostics.ts";
 import { parseJsonTree } from "./jsonTree.ts";
@@ -577,8 +582,13 @@ export class LayoutLanguageServer {
             const unused = app.usageRules
                 ? findUnusedEntries(copies.text, app.texts, app.usageRules, findTextUses(this.store.textUseSources(copies.appFolder)))
                 : [];
+            const duplicates = this.duplicates(copies.appFolder);
             return [
                 ...copies.entries.map((copy) => hint(copy.idNode, copiedEntryMessage(copy.id, copies.language))),
+                ...duplicateEntryIds(copies.text, duplicates).map((idNode) => {
+                    const duplicate = duplicates.get(idNode.value)!;
+                    return hint(idNode, duplicateMessage(idNode.value, duplicate.packageIds, duplicate.namedOutsideLayouts));
+                }),
                 // Tag 1 is Unnecessary: shown faded, as editors show code nothing uses.
                 ...unused.map((idNode) => ({ ...hint(idNode, unusedEntryMessage(idNode.value)), tags: [1] }))
             ];
@@ -589,7 +599,9 @@ export class LayoutLanguageServer {
         }
         const { text, texts } = layout;
         const path = toPath(uri)!;
-        return layoutDiagnostics(parseJsonTree(text), texts, (dataType) => this.store.modelFor(path, dataType)).map((problem) => ({
+        const appFolder = findAppFolder(path);
+        const duplicates = appFolder ? this.duplicates(appFolder) : undefined;
+        return layoutDiagnostics(parseJsonTree(text), texts, (dataType) => this.store.modelFor(path, dataType), duplicates).map((problem) => ({
             range: { start: positionAt(text, problem.node.offset), end: positionAt(text, problem.node.offset + problem.node.length) },
             severity: problem.severity === "warning" ? 2 : 4,
             source: "Altinn Custom Components",
@@ -598,13 +610,14 @@ export class LayoutLanguageServer {
     }
 
     /**
-     * The quick fixes in an app resource file for the copied entries in the range: removing that entry, and removing
-     * every copied entry in the file when there are more.
+     * The quick fixes in the range. In an app resource file, for the copied entries: removing that entry, and removing
+     * every copied entry in the file when there are more. In a resource file and a layout, for an id with a package
+     * duplicate: switching the app to the package's id.
      */
     private codeActions(uri: string, range: Range): unknown[] {
         const copies = this.copies(uri);
         if (!copies) {
-            return [];
+            return this.usePackageIdActions(uri, range);
         }
         const { text, entries } = copies;
         const start = offsetAt(text, range.start);
@@ -624,6 +637,7 @@ export class LayoutLanguageServer {
             }
         });
         return [
+            ...this.usePackageIdActions(uri, range),
             ...here.map((copy) => action(removeCopyTitle(copy.id), [copy.index], true)),
             ...(here.length > 0 && entries.length > 1
                 ? [
@@ -635,6 +649,48 @@ export class LayoutLanguageServer {
                   ]
                 : [])
         ];
+    }
+
+    /**
+     * The quick fixes that switch an app-only id in the range to a package id with the same texts, one per package id:
+     * every layout of the app is changed and the id's entry removed from each of the app's resource files.
+     */
+    private usePackageIdActions(uri: string, range: Range): unknown[] {
+        const path = toPath(uri);
+        const resourceFile = path ? findResourceFile(path) : undefined;
+        const appFolder = resourceFile?.appFolder ?? (path && isLayoutPath(path) ? findAppFolder(path) : undefined);
+        const text = path && appFolder ? this.store.readText(path) : undefined;
+        if (!path || !appFolder || text === undefined) {
+            return [];
+        }
+        const duplicates = this.duplicates(appFolder);
+        const nodes = resourceFile
+            ? duplicateEntryIds(text, duplicates)
+            : findReferences(parseJsonTree(text))
+                  .map((reference) => reference.node)
+                  .filter((node) => node.closed && duplicates.has(node.value));
+        const start = offsetAt(text, range.start);
+        const end = offsetAt(text, range.end);
+        const ids = [...new Set(nodes.filter((node) => node.offset <= end && node.offset + node.length >= start).map((node) => node.value))];
+        const texts = this.store.forApp(appFolder).texts;
+        const layouts = this.store.layoutsOfApp(appFolder, resourceFile ? undefined : path);
+        return ids.flatMap((id) => {
+            const duplicate = duplicates.get(id)!;
+            return duplicate.replaceable
+                ? duplicate.packageIds.map((packageId, index) => ({
+                      title: usePackageIdTitle(id, packageId),
+                      kind: "quickfix",
+                      isPreferred: index === 0 && duplicate.packageIds.length === 1,
+                      edit: { changes: workspaceChanges(planUsePackageId(texts, layouts, (file) => this.store.readText(file), id, packageId)) }
+                  }))
+                : [];
+        });
+    }
+
+    /** The app's ids whose texts the package has under ids of its own, judged by the package's rules when it has them. */
+    private duplicates(appFolder: string): Map<string, PackageDuplicate> {
+        const app = this.store.forApp(appFolder);
+        return findPackageDuplicates(app.texts, app.usageRules, app.usageRules ? this.store.textUseSources(appFolder) : undefined);
     }
 
     /** An app resource file's text, language and the entries that copy the package, or undefined for any other file. */
@@ -788,4 +844,17 @@ function writeState(path: string, state: Record<string, unknown>): void {
     } catch {
         // Nothing to do: the check still ran.
     }
+}
+
+/** File edits as a workspace edit's `changes`, keyed by file URI. */
+function workspaceChanges(files: FileEdits[]): Record<string, unknown[]> {
+    return Object.fromEntries(
+        files.map((file) => [
+            pathToFileURL(file.path).href,
+            file.edits.map((change) => ({
+                range: { start: positionAt(file.text, change.offset), end: positionAt(file.text, change.offset + change.length) },
+                newText: change.newText
+            }))
+        ])
+    );
 }

@@ -6,6 +6,10 @@
 
 VS Code no longer turns the extension off in folders that are not trusted (Restricted Mode), so it no longer needs "Enable (Workspace)" in every project. It only reads the app's layout, resource and data model files and never runs anything from the folder.
 
+### Package texts under another id
+
+An id only the app has, whose text in each of the app's languages the components package already has under an id of its own, gets a hint naming the package's id, on its entries in the app's resource files and wherever a layout names it. In VS Code and Rider a quick fix switches every layout of the app to the package's id and removes the app's entries for its own, in one change. The fix is offered only when the package's `textUsageRules.json` is there and nothing but layouts names the id: an id the footer, an option list or the process also names keeps the hint, which says to change those by hand, and an id Altinn reads itself, a page name or an id a placed component builds from the form data gets no hint. Visual Studio shows the hints without the fix, since its light bulb can only change the open file.
+
 ## 1.3.0
 
 Find all references, more help in the app's resource files, warnings for data model paths, and update notifications in all three editors.

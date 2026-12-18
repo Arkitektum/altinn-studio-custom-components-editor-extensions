@@ -6,39 +6,44 @@ import { tmpdir } from "node:os";
 import type { JsonNode, JsonString } from "./jsonTree.ts";
 import type { Release, UpdateHost } from "./updateCheck.ts";
 import { TEXT_ID_PATTERN, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
-import { TextStore, findResourceFile } from "./textStore.ts";
+import { TextStore, findAppFolder, findResourceFile } from "./textStore.ts";
 import {
     bindingEntries,
     bindingKeyHover,
     bindingKeyMarkdown,
     completionEntry,
     copiedEntryMessage,
+    duplicateMessage,
     entryHoverMarkdown,
     hoverMarkdown,
     inlinePreviews,
     missingMessage,
     removeAllCopiesTitle,
     removeCopyTitle,
-    unusedEntryMessage
+    unusedEntryMessage,
+    usePackageIdTitle
 } from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
 import { checkForUpdate, fetchLatestRelease, vsixAssetName } from "./updateCheck.ts";
+import { duplicateEntryIds, findPackageDuplicates, planUsePackageId } from "./packageDuplicates.ts";
 import { entryUsage, referenceIdInLayout, referenceIdInResourceFile, referenceLocations } from "./textUsages.ts";
 import { findCopiedEntries, removalEdits } from "./resourceCopies.ts";
 import { findTextUses, findUnusedEntries } from "./unusedTexts.ts";
 import { planRename, renameRefusal } from "./rename.ts";
 import type { AppTexts } from "./appTexts.ts";
 import type { CopiedEntry } from "./resourceCopies.ts";
+import type { FileEdits } from "./rename.ts";
+import type { PackageDuplicate } from "./packageDuplicates.ts";
 import { definitionTargets } from "./appTexts.ts";
 import { findDataBindingAt } from "./dataModels.ts";
 import { layoutDiagnostics } from "./layoutDiagnostics.ts";
 import { parseJsonTree } from "./jsonTree.ts";
 
 /** Layout pages, in apps with layout sets (`App/ui/<set>/layouts`) and without (`App/ui/layouts`). */
-const LAYOUT_SELECTOR: vscode.DocumentSelector = { language: "json", scheme: "file", pattern: "**/App/ui/**/layouts/*.json" };
+const LAYOUT_SELECTOR: vscode.DocumentFilter = { language: "json", scheme: "file", pattern: "**/App/ui/**/layouts/*.json" };
 
 /** The app's own resource files, where entries that copy the package's texts are pointed out and can be removed. */
-const RESOURCE_SELECTOR: vscode.DocumentSelector = { language: "json", scheme: "file", pattern: "**/App/config/texts/resource.*.json" };
+const RESOURCE_SELECTOR: vscode.DocumentFilter = { language: "json", scheme: "file", pattern: "**/App/config/texts/resource.*.json" };
 
 /** The files whose changes change what the layouts show. node_modules is left to the per-request check, since VS Code does not watch it. */
 const TEXT_FILE_GLOBS = ["**/App/config/texts/resource.*.json", "**/App/wwwroot/altinn-studio-custom-components/resource.*.json"];
@@ -79,6 +84,12 @@ export function activate(context: vscode.ExtensionContext): void {
         return file ? findCopiedEntries(document.getText(), file.language, store.forApp(file.appFolder).texts) : undefined;
     };
 
+    /** The app's ids whose texts the package has under ids of its own, judged by the package's rules when it has them. */
+    const duplicatesIn = (appFolder: string): Map<string, PackageDuplicate> => {
+        const app = store.forApp(appFolder);
+        return findPackageDuplicates(app.texts, app.usageRules, app.usageRules ? store.textUseSources(appFolder) : undefined);
+    };
+
     const refreshDiagnostics = (document: vscode.TextDocument): void => {
         const copies = copiesIn(document);
         if (copies) {
@@ -98,8 +109,13 @@ export function activate(context: vscode.ExtensionContext): void {
                 diagnostic.source = "Altinn Custom Components";
                 return diagnostic;
             };
+            const duplicates = file ? duplicatesIn(file.appFolder) : new Map<string, PackageDuplicate>();
             diagnostics.set(document.uri, [
                 ...copies.map((copy) => hint(copy.idNode, copiedEntryMessage(copy.id, language))),
+                ...duplicateEntryIds(document.getText(), duplicates).map((idNode) => {
+                    const duplicate = duplicates.get(idNode.value)!;
+                    return hint(idNode, duplicateMessage(idNode.value, duplicate.packageIds, duplicate.namedOutsideLayouts));
+                }),
                 ...unused.map((idNode) => {
                     const diagnostic = hint(idNode, unusedEntryMessage(idNode.value));
                     // Shown faded, as editors show code nothing uses.
@@ -117,7 +133,10 @@ export function activate(context: vscode.ExtensionContext): void {
             diagnostics.delete(document.uri);
             return;
         }
-        const found = layoutDiagnostics(trees.get(document), texts, (dataType) => store.modelFor(document.uri.fsPath, dataType)).map((problem) => {
+        const appFolder = findAppFolder(document.uri.fsPath);
+        const duplicates = appFolder ? duplicatesIn(appFolder) : undefined;
+        const models = (dataType: string | undefined) => store.modelFor(document.uri.fsPath, dataType);
+        const found = layoutDiagnostics(trees.get(document), texts, models, duplicates).map((problem) => {
             const severity = problem.severity === "warning" ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Hint;
             const diagnostic = new vscode.Diagnostic(rangeOf(document, problem.node), problem.message, severity);
             diagnostic.source = "Altinn Custom Components";
@@ -165,6 +184,43 @@ export function activate(context: vscode.ExtensionContext): void {
         ...USE_FILE_GLOBS.map((glob) => watch(glob, usesChanged)),
         ...MODEL_FILE_GLOBS.map((glob) => watch(glob, modelsChanged))
     ];
+
+    /**
+     * The quick fixes that switch an app-only id in the range to a package id with the same texts, one per package id:
+     * every layout of the app is changed and the id's entry removed from each of the app's resource files.
+     */
+    const usePackageIdProvider: vscode.CodeActionProvider = {
+        provideCodeActions(document, range) {
+            const path = document.uri.fsPath;
+            const resourceFile = vscode.languages.match(RESOURCE_SELECTOR, document) ? findResourceFile(path) : undefined;
+            const appFolder = resourceFile?.appFolder ?? findAppFolder(path);
+            if (!appFolder) {
+                return [];
+            }
+            const duplicates = duplicatesIn(appFolder);
+            const nodes = resourceFile
+                ? duplicateEntryIds(document.getText(), duplicates)
+                : findReferences(trees.get(document))
+                      .map((reference) => reference.node)
+                      .filter((node) => node.closed && duplicates.has(node.value));
+            const start = document.offsetAt(range.start);
+            const end = document.offsetAt(range.end);
+            const ids = [...new Set(nodes.filter((node) => node.offset <= end && node.offset + node.length >= start).map((node) => node.value))];
+            const texts = store.forApp(appFolder).texts;
+            const layouts = store.layoutsOfApp(appFolder, resourceFile ? undefined : path);
+            return ids.flatMap((id) => {
+                const duplicate = duplicates.get(id)!;
+                return duplicate.replaceable
+                    ? duplicate.packageIds.map((packageId, index) => {
+                          const fix = new vscode.CodeAction(usePackageIdTitle(id, packageId), vscode.CodeActionKind.QuickFix);
+                          fix.edit = workspaceEdit(planUsePackageId(texts, layouts, (file) => store.readText(file), id, packageId));
+                          fix.isPreferred = index === 0 && duplicate.packageIds.length === 1;
+                          return fix;
+                      })
+                    : [];
+            });
+        }
+    };
 
     const referenceProvider: vscode.ReferenceProvider = {
         provideReferences(document, position, context) {
@@ -351,14 +407,7 @@ export function activate(context: vscode.ExtensionContext): void {
                 if ("refusal" in plan) {
                     throw new Error(plan.refusal);
                 }
-                const edit = new vscode.WorkspaceEdit();
-                for (const file of plan.files) {
-                    for (const change of file.edits) {
-                        const range = new vscode.Range(positionIn(file.text, change.offset), positionIn(file.text, change.offset + change.length));
-                        edit.replace(vscode.Uri.file(file.path), range, change.newText);
-                    }
-                }
-                return edit;
+                return workspaceEdit(plan.files);
             }
         }),
 
@@ -400,6 +449,13 @@ export function activate(context: vscode.ExtensionContext): void {
             },
             { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }
         ),
+
+        vscode.languages.registerCodeActionsProvider(RESOURCE_SELECTOR, usePackageIdProvider, {
+            providedCodeActionKinds: [vscode.CodeActionKind.QuickFix]
+        }),
+        vscode.languages.registerCodeActionsProvider(LAYOUT_SELECTOR, usePackageIdProvider, {
+            providedCodeActionKinds: [vscode.CodeActionKind.QuickFix]
+        }),
 
         vscode.workspace.onDidOpenTextDocument(scheduleDiagnostics),
         vscode.workspace.onDidChangeTextDocument((event) => {
@@ -558,4 +614,16 @@ function markdown(text: string): vscode.MarkdownString {
     const result = new vscode.MarkdownString(text);
     result.supportHtml = true;
     return result;
+}
+
+/** File edits as one workspace edit, so one undo puts every file back. */
+function workspaceEdit(files: FileEdits[]): vscode.WorkspaceEdit {
+    const edit = new vscode.WorkspaceEdit();
+    for (const file of files) {
+        for (const change of file.edits) {
+            const range = new vscode.Range(positionIn(file.text, change.offset), positionIn(file.text, change.offset + change.length));
+            edit.replace(vscode.Uri.file(file.path), range, change.newText);
+        }
+    }
+    return edit;
 }

@@ -88,6 +88,11 @@ export function entryIds(text: string): JsonString[] {
     });
 }
 
+/** The place among the file's entries of each entry with this id, in order, or none when the file is not valid JSON of a resource file's shape. */
+export function entryIndexes(text: string, id: string): number[] {
+    return (resourceEntries(text)?.entries ?? []).flatMap((entry, index) => (stringValue(entry, "id")?.value === id ? [index] : []));
+}
+
 /** The id string of the entry the offset is in, when it is on that string, or undefined anywhere else. */
 export function entryIdAt(text: string, offset: number): JsonString | undefined {
     return (resourceEntries(text)?.entries ?? [])
