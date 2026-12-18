@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
+
+Runs in untrusted folders, points app texts to the package's own, hovers on a component's tagName, and says when an app's components package is outdated.
 
 ### Works in untrusted folders
 
