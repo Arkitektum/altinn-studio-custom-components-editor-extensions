@@ -245,6 +245,34 @@ describe("hover", () => {
     });
 });
 
+describe("hover on a component's tagName", () => {
+    it("shows its bindings, its text keys with their defaults and the documentation link, from the package's files", () => {
+        const keysFile = join(app, "wwwroot", "altinn-studio-custom-components", "dataModelBindingKeys.json");
+        // Read once without the file, so the store has to notice it appearing.
+        const before = fake.hover[0]?.provider.provideHover(layout, at(layout, '"custom-header-text"', 3));
+        assert.doesNotMatch((before?.contents as { value: string }).value, /Data model bindings/);
+        write(keysFile, { "custom-header-text": { expected: [], deprecated: {} } });
+        try {
+            const hover = fake.hover[0]?.provider.provideHover(layout, at(layout, '"custom-header-text"', 3));
+            assert.equal(
+                (hover?.contents as { value: string }).value,
+                [
+                    "**custom-header-text**",
+                    "Data model bindings:\n\n- Reads no data model binding.",
+                    'Text keys (resourceBindings) and their defaults:\n\n- title: "resource.package.only", Bare i pakken\n- emptyFieldText: no default',
+                    "[Documentation and example](https://arkitektum.github.io/altinn-studio-custom-components-docs/#component-custom-header-text)"
+                ].join("\n\n")
+            );
+            const range = hover?.range as Range;
+            assert.equal(layout.getText().slice(layout.offsetAt(range.start), layout.offsetAt(range.end)), '"custom-header-text"');
+            // Altinn's own component type is not a tag name.
+            assert.equal(fake.hover[0]?.provider.provideHover(layout, at(layout, '"Custom"', 3)), undefined);
+        } finally {
+            rmSync(keysFile, { force: true });
+        }
+    });
+});
+
 describe("inline preview", () => {
     const visible = (): Range => new Range(new Position(0, 0), layout.positionAt(layout.getText().length));
 

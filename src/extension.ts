@@ -12,6 +12,7 @@ import {
     bindingKeyHover,
     bindingKeyMarkdown,
     completionEntry,
+    componentMarkdown,
     copiedEntryMessage,
     duplicateMessage,
     entryHoverMarkdown,
@@ -26,6 +27,7 @@ import {
 } from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
 import { checkForUpdate, fetchLatestRelease, vsixAssetName } from "./updateCheck.ts";
+import { componentHover, findTagNameAt } from "./componentHover.ts";
 import { duplicateEntryIds, findPackageDuplicates, fixedIds, planUsePackageId } from "./packageDuplicates.ts";
 import { entryUsage, referenceIdInLayout, referenceIdInResourceFile, referenceLocations } from "./textUsages.ts";
 import { findCopiedEntries, removalEdits } from "./resourceCopies.ts";
@@ -318,6 +320,14 @@ export function activate(context: vscode.ExtensionContext): void {
                 if (texts && key && keyInfo) {
                     const hover = bindingKeyHover(key, keyInfo, texts, config().get("previewLanguage", "nb"));
                     return new vscode.Hover(markdown(bindingKeyMarkdown(hover, texts.packageVersion)), rangeOf(document, key.node));
+                }
+                const tagName = texts ? findTagNameAt(tree, offset) : undefined;
+                const component = tagName ? componentHover(tagName.value, found?.bindingKeys, found?.bindingDefaults) : undefined;
+                if (texts && tagName && component) {
+                    return new vscode.Hover(
+                        markdown(componentMarkdown(component, texts, config().get("previewLanguage", "nb"))),
+                        rangeOf(document, tagName)
+                    );
                 }
                 const node = findStringAt(tree, offset);
                 if (!texts || !node) {

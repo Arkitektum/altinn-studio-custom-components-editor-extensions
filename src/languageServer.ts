@@ -9,6 +9,8 @@ import {
     bindingKeyHover,
     bindingKeyMarkdown,
     completionEntry,
+    componentLines,
+    componentMarkdown,
     copiedEntryMessage,
     duplicateMessage,
     entryHoverMarkdown,
@@ -24,6 +26,7 @@ import {
     usePackageIdTitle
 } from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
+import { componentHover, findTagNameAt } from "./componentHover.ts";
 import { duplicateEntryIds, findPackageDuplicates, fixedIds, planUsePackageId } from "./packageDuplicates.ts";
 import { entryUsage, referenceIdInLayout, referenceIdInResourceFile, referenceLocations } from "./textUsages.ts";
 import { findAppFolder, findResourceFile } from "./textStore.ts";
@@ -32,6 +35,7 @@ import { findTextUses, findUnusedEntries } from "./unusedTexts.ts";
 import { planRename, renameRefusal } from "./rename.ts";
 import type { BindingDefaults } from "./bindingKeys.ts";
 import type { BindingKeyHover } from "./presentation.ts";
+import type { ComponentHover } from "./componentHover.ts";
 import type { CopiedEntry } from "./resourceCopies.ts";
 import { ERROR_CODES } from "./jsonRpc.ts";
 import type { EntryUsage } from "./textUsages.ts";
@@ -355,6 +359,13 @@ export class LayoutLanguageServer {
         if (key) {
             return { contents: { kind: "markdown", value: bindingKeyMarkdown(key.hover, key.packageVersion) }, range: key.range };
         }
+        const component = this.componentLookup(uri, position);
+        if (component) {
+            return {
+                contents: { kind: "markdown", value: componentMarkdown(component.hover, component.texts, this.previewLanguage) },
+                range: component.range
+            };
+        }
         const found = this.lookup(uri, position);
         if (!found) {
             return null;
@@ -450,6 +461,15 @@ export class LayoutLanguageServer {
                 range: key.range,
                 rows: hover.defaultInfo ? textRows(hover.defaultInfo, key.packageVersion) : [],
                 message: [...hover.notes, ...hover.groupKeys.map((line) => `  ${line}`)].join("\n")
+            };
+        }
+        const component = position ? this.componentLookup(uri, position) : undefined;
+        if (component) {
+            return {
+                id: component.hover.tagName,
+                range: component.range,
+                rows: [],
+                message: componentLines(component.hover, component.texts, this.previewLanguage).join("\n")
             };
         }
         const found = position ? this.lookup(uri, position) : undefined;
@@ -724,6 +744,18 @@ export class LayoutLanguageServer {
         const found = text === undefined ? undefined : this.store.forLayout(path);
         return text !== undefined && found
             ? { text, texts: found.texts, ...(found.bindingDefaults ? { bindingDefaults: found.bindingDefaults } : {}) }
+            : undefined;
+    }
+
+    /** The hover on a component's `tagName` at a position, when the package knows the component. */
+    private componentLookup(uri: string, position: Position): { hover: ComponentHover; texts: AppTexts; range: Range } | undefined {
+        const path = toPath(uri);
+        const text = path && isLayoutPath(path) ? this.store.readText(path) : undefined;
+        const found = path && text !== undefined ? this.store.forLayout(path) : undefined;
+        const node = found && text !== undefined ? findTagNameAt(parseJsonTree(text), offsetAt(text, position)) : undefined;
+        const hover = node && found ? componentHover(node.value, found.bindingKeys, found.bindingDefaults) : undefined;
+        return text !== undefined && node && found && hover
+            ? { hover, texts: found.texts, range: { start: positionAt(text, node.offset), end: positionAt(text, node.offset + node.length) } }
             : undefined;
     }
 

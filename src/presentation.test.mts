@@ -6,6 +6,8 @@ import {
     bindingKeyHover,
     bindingKeyMarkdown,
     completionEntry,
+    componentLines,
+    componentMarkdown,
     copiedMessage,
     describeSource,
     duplicateMessage,
@@ -148,6 +150,53 @@ describe("duplicateMessage and usePackageIdTitle", () => {
             'The components package has the same text as "app.roof" under "pkg.a", "pkg.b" or "pkg.c", so the app can use the package\'s id and remove its own text. The footer, an option list or the process names it too, so change those by hand.'
         );
         assert.equal(usePackageIdTitle("app.roof", "pkg.roof"), 'Use the package\'s "pkg.roof" instead of "app.roof"');
+    });
+});
+
+describe("componentLines and componentMarkdown", () => {
+    const texts = buildAppTexts({
+        appFiles: [],
+        packageFiles: [{ language: "nb", path: "/p", text: JSON.stringify({ resources: [{ id: "resource.a.title", value: "Adresse" }] }) }]
+    });
+    const hover = {
+        tagName: "custom-a",
+        bindings: ["Required: data"],
+        resourceKeys: [
+            { key: "title", defaultId: "resource.a.title" },
+            { key: "emptyFieldText", defaultId: null }
+        ],
+        documentationUrl: "https://example.test/#component-custom-a"
+    };
+
+    it("lists the bindings, the text keys with their defaults' texts, and the link, as lines", () => {
+        assert.deepEqual(componentLines(hover, texts, "nb"), [
+            "Data model bindings:",
+            "  Required: data",
+            "Text keys (resourceBindings) and their defaults:",
+            '  title: "resource.a.title", Adresse',
+            "  emptyFieldText: no default",
+            "Documentation and example: https://example.test/#component-custom-a"
+        ]);
+        assert.deepEqual(componentLines({ tagName: "custom-b", resourceKeys: [], documentationUrl: "u" }, texts, "nb"), [
+            "Reads no text keys.",
+            "Documentation and example: u"
+        ]);
+    });
+
+    it("as Markdown, with the tag name as heading and a link", () => {
+        assert.equal(
+            componentMarkdown(hover, texts, "nb"),
+            [
+                "**custom-a**",
+                "Data model bindings:\n\n- Required: data",
+                'Text keys (resourceBindings) and their defaults:\n\n- title: "resource.a.title", Adresse\n- emptyFieldText: no default',
+                "[Documentation and example](https://example.test/#component-custom-a)"
+            ].join("\n\n")
+        );
+        assert.equal(
+            componentMarkdown({ tagName: "custom-b", resourceKeys: [], documentationUrl: "u" }, texts, "nb"),
+            "**custom-b**\n\nReads no text keys.\n\n[Documentation and example](u)"
+        );
     });
 });
 

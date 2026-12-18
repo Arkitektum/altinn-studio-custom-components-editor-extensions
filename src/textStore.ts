@@ -6,8 +6,10 @@ import { RESOURCE_FILE_PATTERN, buildAppTexts } from "./appTexts.ts";
 import type { TextUsageRules, TextUseSources } from "./unusedTexts.ts";
 import { layoutDataType, modelPaths, parseModel } from "./dataModels.ts";
 import type { BindingDefaults } from "./bindingKeys.ts";
+import type { DataModelBindingKeys } from "./componentHover.ts";
 import type { ModelPath } from "./dataModels.ts";
 import { parseBindingDefaults } from "./bindingKeys.ts";
+import { parseDataModelBindingKeys } from "./componentHover.ts";
 import { parseTextUsageRules } from "./unusedTexts.ts";
 
 /** The text of a file open in the editor, which may hold changes not saved yet, and a number that changes with it. */
@@ -34,6 +36,8 @@ const PACKAGE_NAME = "@arkitektum/altinn-studio-custom-components";
 const WWWROOT_FOLDER = "altinn-studio-custom-components";
 /** The package's default id for each resourceBindings key, published since 17.15.0. */
 const BINDING_DEFAULTS_FILE = "resourceBindingDefaults.json";
+/** The `dataModelBindings` keys each component reads. */
+const BINDING_KEYS_FILE = "dataModelBindingKeys.json";
 /** The package's rules for which texts are in use without a layout naming them, published after 17.16.0. */
 const TEXT_USAGE_RULES_FILE = "textUsageRules.json";
 
@@ -95,8 +99,8 @@ export function findPackageFolder(appFolder: string): PackageFolder | undefined 
 }
 
 /**
- * What a layout's app gives it: the merged texts, and the package's resourceBindings defaults and text usage rules when
- * it has them.
+ * What a layout's app gives it: the merged texts, and the package's resourceBindings defaults, text usage rules and
+ * dataModelBindings keys when it has them.
  */
 export interface LayoutTexts {
     texts: AppTexts;
@@ -104,6 +108,7 @@ export interface LayoutTexts {
     packageFolder?: PackageFolder;
     bindingDefaults?: BindingDefaults;
     usageRules?: TextUsageRules;
+    bindingKeys?: DataModelBindingKeys;
 }
 
 /**
@@ -135,7 +140,8 @@ export class TextStore {
         const packagePaths = packageFolder ? listResourceFiles(packageFolder.folder) : [];
         const defaultsPath = packageFolder ? join(packageFolder.folder, BINDING_DEFAULTS_FILE) : undefined;
         const rulesPath = packageFolder ? join(packageFolder.folder, TEXT_USAGE_RULES_FILE) : undefined;
-        const watched = [...appPaths, ...packagePaths, ...(defaultsPath && rulesPath ? [defaultsPath, rulesPath] : [])];
+        const keysPath = packageFolder ? join(packageFolder.folder, BINDING_KEYS_FILE) : undefined;
+        const watched = [...appPaths, ...packagePaths, ...(defaultsPath && rulesPath && keysPath ? [defaultsPath, rulesPath, keysPath] : [])];
         const signature = JSON.stringify([packageFolder, ...watched.map((path) => [path, this.fileStamp(path)])]);
         const cached = this.cache.get(appFolder);
         if (cached?.signature === signature) {
@@ -150,12 +156,15 @@ export class TextStore {
         const bindingDefaults = defaultsText === undefined ? undefined : parseBindingDefaults(defaultsText);
         const rulesText = rulesPath ? this.readText(rulesPath) : undefined;
         const usageRules = rulesText === undefined ? undefined : parseTextUsageRules(rulesText);
+        const keysText = keysPath ? this.readText(keysPath) : undefined;
+        const bindingKeys = keysText === undefined ? undefined : parseDataModelBindingKeys(keysText);
         const result: LayoutTexts = {
             texts,
             appFolder,
             ...(packageFolder ? { packageFolder } : {}),
             ...(bindingDefaults ? { bindingDefaults } : {}),
-            ...(usageRules ? { usageRules } : {})
+            ...(usageRules ? { usageRules } : {}),
+            ...(bindingKeys ? { bindingKeys } : {})
         };
         this.cache.set(appFolder, { signature, result });
         return result;

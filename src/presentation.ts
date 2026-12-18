@@ -1,6 +1,7 @@
 import type { AppTexts, TextInfo, TextValue } from "./appTexts.ts";
 import type { BindingKey, BindingKeyInfo } from "./bindingKeys.ts";
 import type { DataBinding, ModelPath } from "./dataModels.ts";
+import type { ComponentHover } from "./componentHover.ts";
 import type { TextReference } from "./textReferences.ts";
 import { previewValue } from "./appTexts.ts";
 
@@ -215,6 +216,42 @@ export function bindingKeyMarkdown(hover: BindingKeyHover, packageVersion: strin
         ...hover.notes.map(escapeMarkdown),
         ...(hover.groupKeys.length > 0 ? [hover.groupKeys.map((line) => `- ${escapeMarkdown(line)}`).join("\n")] : []),
         ...(hover.defaultInfo ? [hoverMarkdown(hover.defaultInfo, packageVersion)] : [])
+    ].join("\n\n");
+}
+
+/**
+ * The hover on a component's `tagName` as lines of plain text, for Visual Studio, whose tooltips cannot show Markdown:
+ * its data model bindings, its text keys with their defaults, and the link to its example.
+ */
+export function componentLines(hover: ComponentHover, texts: AppTexts, previewLanguage: string): string[] {
+    return [
+        ...(hover.bindings ? ["Data model bindings:", ...hover.bindings.map((line) => `  ${line}`)] : []),
+        ...(hover.resourceKeys
+            ? hover.resourceKeys.length > 0
+                ? [
+                      "Text keys (resourceBindings) and their defaults:",
+                      ...hover.resourceKeys.map(({ key, defaultId }) => `  ${key}: ${describeDefault(defaultId, texts, previewLanguage)}`)
+                  ]
+                : ["Reads no text keys."]
+            : []),
+        `Documentation and example: ${hover.documentationUrl}`
+    ];
+}
+
+/** The hover on a component's `tagName`, as Markdown: the same as {@link componentLines}, with a heading and a link. */
+export function componentMarkdown(hover: ComponentHover, texts: AppTexts, previewLanguage: string): string {
+    const list = (lines: string[]) => lines.map((line) => `- ${escapeMarkdown(line)}`).join("\n");
+    return [
+        `**${escapeMarkdown(hover.tagName)}**`,
+        ...(hover.bindings ? [`Data model bindings:\n\n${list(hover.bindings)}`] : []),
+        ...(hover.resourceKeys
+            ? [
+                  hover.resourceKeys.length > 0
+                      ? `Text keys (resourceBindings) and their defaults:\n\n${list(hover.resourceKeys.map(({ key, defaultId }) => `${key}: ${describeDefault(defaultId, texts, previewLanguage)}`))}`
+                      : "Reads no text keys."
+              ]
+            : []),
+        `[Documentation and example](${hover.documentationUrl})`
     ].join("\n\n");
 }
 

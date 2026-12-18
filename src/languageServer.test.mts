@@ -158,7 +158,7 @@ describe("hover", () => {
         assert.equal(hover(server, pathToFileURL(elsewhere).href, at(layoutText, '"resource.title"')), null);
         assert.equal(hover(server, "untitled:Untitled-1", { line: 0, character: 0 }), null);
         assert.equal(hover(server, layoutUri, { line: 0, character: 0 }), null);
-        assert.equal(hover(server, layoutUri, at(layoutText, '"custom-header-text"')), null);
+        assert.equal(hover(server, layoutUri, at(layoutText, '"Custom"')), null);
         assert.equal(hover(server, layoutUri, at(layoutText, '"resource.unknown.text"')), null, "only resourceBindings ids are reported missing");
         assert.equal(hover(server, pathToFileURL(join(app, "ui", "form", "layouts", "Missing.json")).href, { line: 0, character: 0 }), null);
     });
@@ -834,6 +834,41 @@ describe("app texts close to a package text", () => {
         } finally {
             rmSync(rules, { force: true });
             write(appTexts, original);
+        }
+    });
+});
+
+describe("hover on a component's tagName", () => {
+    it("answers hover as Markdown and altinn/textInfo as lines, from the package's files", () => {
+        const keysFile = join(app, "wwwroot", "altinn-studio-custom-components", "dataModelBindingKeys.json");
+        write(keysFile, { "custom-header-text": { expected: ["data"], deprecated: {} } });
+        try {
+            const position = at(layoutText, '"custom-header-text"');
+            const hover = request(new LayoutLanguageServer(), "textDocument/hover", { textDocument: { uri: layoutUri }, position })?.result as {
+                contents: { kind: string; value: string };
+                range: { start: never; end: never };
+            };
+            assert.equal(hover.contents.kind, "markdown");
+            assert.match(hover.contents.value, /^\*\*custom-header-text\*\*\n\nData model bindings:\n\n- Required: data\n\n/);
+            assert.match(
+                hover.contents.value,
+                /- title: "resource\.title", Tittel fra appen\n- emptyFieldText: no default\n- part\.title: "resource\.title"/
+            );
+            assert.equal(layoutText.slice(offsetAt(layoutText, hover.range.start), offsetAt(layoutText, hover.range.end)), '"custom-header-text"');
+            const info = request(new LayoutLanguageServer(), "altinn/textInfo", { textDocument: { uri: layoutUri }, position })?.result as {
+                id: string;
+                rows: unknown[];
+                message: string;
+            };
+            assert.equal(info.id, "custom-header-text");
+            assert.deepEqual(info.rows, []);
+            assert.equal(info.message.split("\n")[1], "  Required: data");
+            assert.match(
+                info.message,
+                /\nDocumentation and example: https:\/\/arkitektum\.github\.io\/altinn-studio-custom-components-docs\/#component-custom-header-text$/
+            );
+        } finally {
+            rmSync(keysFile, { force: true });
         }
     });
 });

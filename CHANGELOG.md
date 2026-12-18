@@ -14,6 +14,10 @@ An id only the app has, whose text in each of the app's languages the components
 
 An entry in the app's resource files whose text is close to one the components package has under an id of its own, in the file's language, gets a hint naming up to three of the closest package ids with their texts. Close means the same after ignoring case, extra spaces and a closing `.`, `:`, `!` or `?`, and then at most one typed character in ten different, so a text under ten characters must match exactly. Only ids the app alone has are compared, and not those with the hint above or those the app cannot switch. There is no quick fix: the wording differs, so whether the package's text says what the app means is for the developer to decide. The hint shows in all three editors.
 
+### Hover on a component's tagName
+
+Hovering a custom component's `tagName` in a layout shows what the components package publishes about it: the `dataModelBindings` keys it reads (required, exactly one of a group, optional, and those it no longer reads with what replaced them), each `resourceBindings` key it reads with its default id and that id's text, and a link to its example in the documentation. The bindings come from the package's `dataModelBindingKeys.json` and the text keys from `resourceBindingDefaults.json`, so an app on a package without one of them gets the rest. In Visual Studio the hover is plain text and the link is shown as an address.
+
 ## 1.3.0
 
 Find all references, more help in the app's resource files, warnings for data model paths, and update notifications in all three editors.
