@@ -15,6 +15,7 @@ import {
     inlinePreviews,
     languageName,
     missingMessage,
+    nearMatchMessage,
     shortSource,
     shortText,
     textRows,
@@ -147,6 +148,23 @@ describe("duplicateMessage and usePackageIdTitle", () => {
             'The components package has the same text as "app.roof" under "pkg.a", "pkg.b" or "pkg.c", so the app can use the package\'s id and remove its own text. The footer, an option list or the process names it too, so change those by hand.'
         );
         assert.equal(usePackageIdTitle("app.roof", "pkg.roof"), 'Use the package\'s "pkg.roof" instead of "app.roof"');
+    });
+});
+
+describe("nearMatchMessage", () => {
+    it("names each close package id with its text, shortened", () => {
+        assert.equal(
+            nearMatchMessage("app.title", "nb", [{ packageId: "pkg.title", text: "Søknad om tiltak" }]),
+            'The components package has a Bokmål text close to "app.title" under "pkg.title" ("Søknad om tiltak"). If one of them says what you mean, the layouts can use the package\'s id instead.'
+        );
+        const long = "a".repeat(70);
+        assert.equal(
+            nearMatchMessage("app.x", "en", [
+                { packageId: "pkg.a", text: "A" },
+                { packageId: "pkg.b", text: long }
+            ]),
+            `The components package has a English text close to "app.x" under "pkg.a" ("A") or "pkg.b" ("${"a".repeat(59)}…"). If one of them says what you mean, the layouts can use the package's id instead.`
+        );
     });
 });
 

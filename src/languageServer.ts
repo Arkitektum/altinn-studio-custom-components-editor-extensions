@@ -16,6 +16,7 @@ import {
     hoverMarkdown,
     inlinePreviews,
     missingMessage,
+    nearMatchMessage,
     removeAllCopiesTitle,
     removeCopyTitle,
     textRows,
@@ -23,7 +24,7 @@ import {
     usePackageIdTitle
 } from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
-import { duplicateEntryIds, findPackageDuplicates, planUsePackageId } from "./packageDuplicates.ts";
+import { duplicateEntryIds, findPackageDuplicates, fixedIds, planUsePackageId } from "./packageDuplicates.ts";
 import { entryUsage, referenceIdInLayout, referenceIdInResourceFile, referenceLocations } from "./textUsages.ts";
 import { findAppFolder, findResourceFile } from "./textStore.ts";
 import { findCopiedEntries, removalEdits } from "./resourceCopies.ts";
@@ -43,6 +44,7 @@ import { TextStore } from "./textStore.ts";
 import { checkForUpdate } from "./updateCheck.ts";
 import { definitionTargets } from "./appTexts.ts";
 import { findDataBindingAt } from "./dataModels.ts";
+import { findNearMatches } from "./nearMatches.ts";
 import { isLayoutPath } from "./textStore.ts";
 import { layoutDiagnostics } from "./layoutDiagnostics.ts";
 import { parseJsonTree } from "./jsonTree.ts";
@@ -583,12 +585,15 @@ export class LayoutLanguageServer {
                 ? findUnusedEntries(copies.text, app.texts, app.usageRules, findTextUses(this.store.textUseSources(copies.appFolder)))
                 : [];
             const duplicates = this.duplicates(copies.appFolder);
+            const fixed = app.usageRules ? fixedIds(app.usageRules, this.store.textUseSources(copies.appFolder)) : undefined;
+            const near = findNearMatches(copies.text, copies.language, app.texts, duplicates, fixed);
             return [
                 ...copies.entries.map((copy) => hint(copy.idNode, copiedEntryMessage(copy.id, copies.language))),
                 ...duplicateEntryIds(copies.text, duplicates).map((idNode) => {
                     const duplicate = duplicates.get(idNode.value)!;
                     return hint(idNode, duplicateMessage(idNode.value, duplicate.packageIds, duplicate.namedOutsideLayouts));
                 }),
+                ...near.map((match) => hint(match.idNode, nearMatchMessage(match.idNode.value, copies.language, match.matches))),
                 // Tag 1 is Unnecessary: shown faded, as editors show code nothing uses.
                 ...unused.map((idNode) => ({ ...hint(idNode, unusedEntryMessage(idNode.value)), tags: [1] }))
             ];

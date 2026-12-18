@@ -260,6 +260,16 @@ export function duplicateMessage(id: string, packageIds: string[], namedOutsideL
     return `The components package has the same text as "${id}" under ${list}, so the app can use the package's id and remove its own text.${outside}`;
 }
 
+/**
+ * The hint on an entry of the app's resource file whose text is close to one the package has under an id of its own:
+ * each such id with its text, closest first.
+ */
+export function nearMatchMessage(id: string, language: string, matches: { packageId: string; text: string }[]): string {
+    const listed = matches.map((match) => `"${match.packageId}" ("${shortText(match.text, 60)}")`);
+    const list = listed.length > 1 ? `${listed.slice(0, -1).join(", ")} or ${listed[listed.length - 1]}` : listed[0];
+    return `The components package has a ${languageName(language)} text close to "${id}" under ${list}. If one of them says what you mean, the layouts can use the package's id instead.`;
+}
+
 /** The quick fix that switches the layouts to a package id and removes the app's entries for its own. */
 export function usePackageIdTitle(id: string, packageId: string): string {
     return `Use the package's "${packageId}" instead of "${id}"`;

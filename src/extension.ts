@@ -18,6 +18,7 @@ import {
     hoverMarkdown,
     inlinePreviews,
     missingMessage,
+    nearMatchMessage,
     removeAllCopiesTitle,
     removeCopyTitle,
     unusedEntryMessage,
@@ -25,7 +26,7 @@ import {
 } from "./presentation.ts";
 import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
 import { checkForUpdate, fetchLatestRelease, vsixAssetName } from "./updateCheck.ts";
-import { duplicateEntryIds, findPackageDuplicates, planUsePackageId } from "./packageDuplicates.ts";
+import { duplicateEntryIds, findPackageDuplicates, fixedIds, planUsePackageId } from "./packageDuplicates.ts";
 import { entryUsage, referenceIdInLayout, referenceIdInResourceFile, referenceLocations } from "./textUsages.ts";
 import { findCopiedEntries, removalEdits } from "./resourceCopies.ts";
 import { findTextUses, findUnusedEntries } from "./unusedTexts.ts";
@@ -36,6 +37,7 @@ import type { FileEdits } from "./rename.ts";
 import type { PackageDuplicate } from "./packageDuplicates.ts";
 import { definitionTargets } from "./appTexts.ts";
 import { findDataBindingAt } from "./dataModels.ts";
+import { findNearMatches } from "./nearMatches.ts";
 import { layoutDiagnostics } from "./layoutDiagnostics.ts";
 import { parseJsonTree } from "./jsonTree.ts";
 
@@ -110,12 +112,15 @@ export function activate(context: vscode.ExtensionContext): void {
                 return diagnostic;
             };
             const duplicates = file ? duplicatesIn(file.appFolder) : new Map<string, PackageDuplicate>();
+            const fixed = file && app?.usageRules ? fixedIds(app.usageRules, store.textUseSources(file.appFolder)) : undefined;
+            const near = app ? findNearMatches(document.getText(), language, app.texts, duplicates, fixed) : [];
             diagnostics.set(document.uri, [
                 ...copies.map((copy) => hint(copy.idNode, copiedEntryMessage(copy.id, language))),
                 ...duplicateEntryIds(document.getText(), duplicates).map((idNode) => {
                     const duplicate = duplicates.get(idNode.value)!;
                     return hint(idNode, duplicateMessage(idNode.value, duplicate.packageIds, duplicate.namedOutsideLayouts));
                 }),
+                ...near.map((match) => hint(match.idNode, nearMatchMessage(match.idNode.value, language, match.matches))),
                 ...unused.map((idNode) => {
                     const diagnostic = hint(idNode, unusedEntryMessage(idNode.value));
                     // Shown faded, as editors show code nothing uses.

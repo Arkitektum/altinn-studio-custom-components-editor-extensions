@@ -10,6 +10,7 @@ import {
     copiedEntryMessage,
     duplicateMessage,
     missingMessage,
+    nearMatchMessage,
     removeAllCopiesTitle,
     removeCopyTitle,
     unknownPathMessage,
@@ -805,6 +806,34 @@ describe("app texts the package has under another id", () => {
             rmSync(footer, { force: true });
             write(appTexts, original);
             write(layoutPath, layoutText);
+        }
+    });
+});
+
+describe("app texts close to a package text", () => {
+    it("hints at an entry whose text is close to one the package has under another id", () => {
+        const original = readFileSync(appTexts, "utf8");
+        write(appTexts, { language: "nb", resources: [{ id: "app.near", value: "Pakkens  titel" }] });
+        const rules = join(app, "wwwroot", "altinn-studio-custom-components", "textUsageRules.json");
+        try {
+            const uri = pathToFileURL(appTexts).href;
+            const items = (
+                request(new LayoutLanguageServer(), "textDocument/diagnostic", { textDocument: { uri } })?.result as {
+                    items: { severity: number; message: string }[];
+                }
+            ).items;
+            assert.deepEqual(
+                items.map((item) => [item.severity, item.message]),
+                [[4, nearMatchMessage("app.near", "nb", [{ packageId: "resource.title", text: "Pakkens tittel" }])]]
+            );
+            // An id Altinn reads itself cannot be switched, so it gets no hint; it is not unused either.
+            write(rules, { answeredByAltinn: ["app.near"], formDataResourceIdPatterns: {} });
+            const ruled = (request(new LayoutLanguageServer(), "textDocument/diagnostic", { textDocument: { uri } })?.result as { items: unknown[] })
+                .items;
+            assert.deepEqual(ruled, []);
+        } finally {
+            rmSync(rules, { force: true });
+            write(appTexts, original);
         }
     });
 });

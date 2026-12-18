@@ -34,10 +34,8 @@ export interface PackageDuplicate {
  */
 export function findPackageDuplicates(texts: AppTexts, rules?: TextUsageRules, sources?: TextUseSources): Map<string, PackageDuplicate> {
     const byText = packageIdsByText(texts);
-    const uses = rules && sources ? findTextUses(sources) : undefined;
+    const fixed = fixedIds(rules, sources);
     const outside = rules && sources ? findTextUses({ ...sources, layouts: [] }).named : undefined;
-    const placed =
-        rules && uses ? [...rules.formDataResourceIdPatterns].filter(([tagName]) => uses.tagNames.has(tagName)).map(([, pattern]) => pattern) : [];
     const found: Map<string, PackageDuplicate> = new Map();
     for (const id of texts.ids) {
         const info = texts.get(id);
@@ -51,13 +49,26 @@ export function findPackageDuplicates(texts: AppTexts, rules?: TextUsageRules, s
         if (packageIds.length === 0) {
             continue;
         }
-        if (rules && uses && (rules.answeredByAltinn.has(id) || uses.pageNames.has(id) || placed.some((pattern) => pattern.test(id)))) {
+        if (fixed(id)) {
             continue;
         }
         const namedOutsideLayouts = outside?.has(id) === true;
         found.set(id, { id, packageIds, replaceable: outside !== undefined && !namedOutsideLayouts, namedOutsideLayouts });
     }
     return found;
+}
+
+/**
+ * Whether an id is one the app cannot switch to another: one Altinn reads itself, a page name, or one a placed component
+ * builds from the form data. Only known with the package's rules and the app's files; without them no id is.
+ */
+export function fixedIds(rules?: TextUsageRules, sources?: TextUseSources): (id: string) => boolean {
+    if (!rules || !sources) {
+        return () => false;
+    }
+    const uses = findTextUses(sources);
+    const placed = [...rules.formDataResourceIdPatterns].filter(([tagName]) => uses.tagNames.has(tagName)).map(([, pattern]) => pattern);
+    return (id) => rules.answeredByAltinn.has(id) || uses.pageNames.has(id) || placed.some((pattern) => pattern.test(id));
 }
 
 /** The id strings of the entries in a resource file whose id has a package duplicate, in order. */
@@ -104,7 +115,8 @@ export function planUsePackageId(
     return usePackageIdEdits(id, packageId, layouts, resourceFiles);
 }
 
-function isAppOnly(info: TextInfo): boolean {
+/** Whether only the app has the id: no text for it comes from the package, in any language. */
+export function isAppOnly(info: TextInfo): boolean {
     return info.values.every((value) => value.source === "app" && value.packageValue === undefined);
 }
 
@@ -112,13 +124,13 @@ function isAppOnly(info: TextInfo): boolean {
  * What a package id shows in a language: the app's text where the app replaces it, since that is what a layout naming
  * the id gets, else the package's. Undefined when the package has no text for it in that language.
  */
-function packageText(info: TextInfo | undefined, language: string): string | undefined {
+export function packageText(info: TextInfo | undefined, language: string): string | undefined {
     const value = info?.values.find((candidate) => candidate.language === language);
     return value && (value.source === "package" || value.packageValue !== undefined) ? value.value : undefined;
 }
 
 /** For each language, the package ids that show each text, sorted. */
-function packageIdsByText(texts: AppTexts): Map<string, Map<string, string[]>> {
+export function packageIdsByText(texts: AppTexts): Map<string, Map<string, string[]>> {
     const byText: Map<string, Map<string, string[]>> = new Map();
     for (const id of texts.ids) {
         const info = texts.get(id);

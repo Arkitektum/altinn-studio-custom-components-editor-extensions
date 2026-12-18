@@ -11,6 +11,7 @@ import {
     copiedEntryMessage,
     copiedMessage,
     duplicateMessage,
+    nearMatchMessage,
     removeAllCopiesTitle,
     removeCopyTitle,
     unknownPathMessage,
@@ -514,6 +515,20 @@ describe("app texts the package has under another id", () => {
             rmSync(layoutPath, { force: true });
             writeAppTexts();
         }
+    });
+});
+
+describe("app texts close to a package text", () => {
+    it("hints at an entry whose text is close to one the package has under another id", async () => {
+        const text = JSON.stringify({ language: "nb", resources: [{ id: "app.near", value: "bare i  pakken!" }] }, null, 4);
+        const document = new FakeDocument(appTexts, text);
+        fake.documents.push(document);
+        fake.listeners.open.forEach((listener) => listener(document));
+        await sleep(400);
+        assert.deepEqual(
+            (fake.diagnostics.get(document.uri.toString()) ?? []).map((diagnostic) => [diagnostic.severity, diagnostic.message]),
+            [[3, nearMatchMessage("app.near", "nb", [{ packageId: "resource.package.only", text: "Bare i pakken" }])]]
+        );
     });
 });
 

@@ -10,6 +10,10 @@ VS Code no longer turns the extension off in folders that are not trusted (Restr
 
 An id only the app has, whose text in each of the app's languages the components package already has under an id of its own, gets a hint naming the package's id, on its entries in the app's resource files and wherever a layout names it. In VS Code and Rider a quick fix switches every layout of the app to the package's id and removes the app's entries for its own, in one change. The fix is offered only when the package's `textUsageRules.json` is there and nothing but layouts names the id: an id the footer, an option list or the process also names keeps the hint, which says to change those by hand, and an id Altinn reads itself, a page name or an id a placed component builds from the form data gets no hint. Visual Studio shows the hints without the fix, since its light bulb can only change the open file.
 
+### Package texts close to an app text
+
+An entry in the app's resource files whose text is close to one the components package has under an id of its own, in the file's language, gets a hint naming up to three of the closest package ids with their texts. Close means the same after ignoring case, extra spaces and a closing `.`, `:`, `!` or `?`, and then at most one typed character in ten different, so a text under ten characters must match exactly. Only ids the app alone has are compared, and not those with the hint above or those the app cannot switch. There is no quick fix: the wording differs, so whether the package's text says what the app means is for the developer to decide. The hint shows in all three editors.
+
 ## 1.3.0
 
 Find all references, more help in the app's resource files, warnings for data model paths, and update notifications in all three editors.
