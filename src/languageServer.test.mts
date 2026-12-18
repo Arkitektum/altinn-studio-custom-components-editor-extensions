@@ -11,6 +11,7 @@ import {
     duplicateMessage,
     missingMessage,
     nearMatchMessage,
+    packageVersionMessage,
     removeAllCopiesTitle,
     removeCopyTitle,
     unknownPathMessage,
@@ -869,6 +870,68 @@ describe("hover on a component's tagName", () => {
             );
         } finally {
             rmSync(keysFile, { force: true });
+        }
+    });
+});
+
+describe("outdated components package", () => {
+    it("hints on the version in the app's package.json, and asks the editor to pull again when npm answers", async () => {
+        const packageJson = join(app, "package.json");
+        const text = JSON.stringify({ dependencies: { "@arkitektum/altinn-studio-custom-components": "17.0.0" } }, null, 4);
+        write(packageJson, text);
+        try {
+            const uri = pathToFileURL(packageJson).href;
+            const sent: JsonRpcMessage[] = [];
+            let lookups = 0;
+            const server = new LayoutLanguageServer(() => undefined, {
+                send: (message) => void sent.push(message),
+                latestPackageVersion: async () => (lookups++, "17.18.6")
+            });
+            request(server, "initialize", { capabilities: { workspace: { diagnostics: { refreshSupport: true } } } });
+            type Item = { range: { start: never; end: never }; severity: number; message: string };
+            const items = () => (request(server, "textDocument/diagnostic", { textDocument: { uri } })?.result as { items: Item[] }).items;
+            assert.deepEqual(items(), []);
+            await server.packageVersionSettled();
+            assert.deepEqual(
+                sent.map((message) => message.method),
+                ["workspace/diagnostic/refresh"]
+            );
+            const found = items();
+            // The installed version is the wwwroot copy's, 17.16.0.
+            assert.deepEqual(
+                found.map((item) => [item.severity, item.message]),
+                [[4, packageVersionMessage("17.16.0", "17.18.6")]]
+            );
+            assert.equal(text.slice(offsetAt(text, found[0]!.range.start), offsetAt(text, found[0]!.range.end)), '"17.0.0"');
+            assert.equal(lookups, 1);
+            // A package.json outside an App folder is not looked at.
+            const outside = join(root, "package.json");
+            write(outside, text);
+            assert.deepEqual(
+                (request(server, "textDocument/diagnostic", { textDocument: { uri: pathToFileURL(outside).href } })?.result as { items: unknown[] })
+                    .items,
+                []
+            );
+            rmSync(outside);
+
+            const off = new LayoutLanguageServer(() => undefined, { latestPackageVersion: async () => (lookups++, "17.18.6") });
+            request(off, "initialize", { initializationOptions: { packageVersionCheck: false } });
+            assert.deepEqual((request(off, "textDocument/diagnostic", { textDocument: { uri } })?.result as { items: unknown[] }).items, []);
+            await off.packageVersionSettled();
+            assert.equal(lookups, 1, "turned off, it does not look");
+
+            // Without refresh support, nothing is sent; the hint shows on the next pull.
+            const quiet: JsonRpcMessage[] = [];
+            const plain = new LayoutLanguageServer(() => undefined, {
+                send: (message) => void quiet.push(message),
+                latestPackageVersion: async () => "17.18.6"
+            });
+            request(plain, "initialize", {});
+            request(plain, "textDocument/diagnostic", { textDocument: { uri } });
+            await plain.packageVersionSettled();
+            assert.deepEqual(quiet, []);
+        } finally {
+            rmSync(packageJson, { force: true });
         }
     });
 });

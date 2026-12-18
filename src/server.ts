@@ -11,6 +11,7 @@ import { fetchLatestRelease, languageServerAssetName } from "./updateCheck.ts";
 import type { JsonRpcMessage } from "./jsonRpc.ts";
 import { LayoutLanguageServer } from "./languageServer.ts";
 import type { ServerUpdateCheck } from "./languageServer.ts";
+import { fetchLatestPackageVersion } from "./packageVersion.ts";
 
 const log = (line: string): void => {
     process.stderr.write(`[altinn-custom-components] ${line}\n`);
@@ -40,7 +41,7 @@ function updateCheck(): ServerUpdateCheck | undefined {
 const send = (message: JsonRpcMessage): void => {
     process.stdout.write(encodeMessage(message));
 };
-const server = new LayoutLanguageServer(log, { send, updateCheck: updateCheck() });
+const server = new LayoutLanguageServer(log, { send, updateCheck: updateCheck(), latestPackageVersion: () => fetchLatestPackageVersion() });
 const reader = new MessageReader(
     (message) => {
         if (message.method === "exit") {

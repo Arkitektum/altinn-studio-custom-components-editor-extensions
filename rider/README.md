@@ -25,6 +25,10 @@ Rider does not update a language server it runs from a folder, so the server loo
 
 The time of the last check and a skipped version are kept in `update-check.json` in the `language-server` folder. The server knows its version from the `package.json` beside `server.js`. To turn the check off, add `{ "updateCheck": false }` to the server's initialization options in LSP4IJ. Visual Studio, which runs the same server, gets updates from its gallery instead (see [`../visualstudio/README.md`](../visualstudio/README.md#updates)).
 
+## Outdated components package
+
+In an app's `App/package.json` the server hints when the app's `@arkitektum/altinn-studio-custom-components` is behind the latest version on npm. It asks npmjs.org once a day at most, and only once a package.json is open. To turn it off, add `{ "packageVersionCheck": false }` to the server's initialization options in LSP4IJ.
+
 ## Troubleshooting
 
 If nothing appears in a layout:

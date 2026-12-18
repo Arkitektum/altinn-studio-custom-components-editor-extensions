@@ -69,6 +69,11 @@
                     "default": true,
                     "description": "Warn about ids in resourceBindings that neither the app nor the components package has and about dataModelBindings paths the data model does not have, hint at ids without a text in some of the app's languages or with an app text that is the package's word for word, in layouts and in the app's resource files, and at entries there that nothing uses."
                 },
+                "altinnCustomComponents.packageVersionCheck.enabled": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Look up the latest version of @arkitektum/altinn-studio-custom-components on npm once a day, and hint in an app's App/package.json when the app is on an older one."
+                },
                 "altinnCustomComponents.updateCheck.enabled": {
                     "type": "boolean",
                     "default": true,

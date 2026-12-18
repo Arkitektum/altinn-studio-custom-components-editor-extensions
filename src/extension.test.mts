@@ -12,6 +12,7 @@ import {
     copiedMessage,
     duplicateMessage,
     nearMatchMessage,
+    packageVersionMessage,
     removeAllCopiesTitle,
     removeCopyTitle,
     unknownPathMessage,
@@ -557,6 +558,45 @@ describe("app texts close to a package text", () => {
             (fake.diagnostics.get(document.uri.toString()) ?? []).map((diagnostic) => [diagnostic.severity, diagnostic.message]),
             [[3, nearMatchMessage("app.near", "nb", [{ packageId: "resource.package.only", text: "Bare i pakken" }])]]
         );
+    });
+});
+
+describe("outdated components package", () => {
+    it("hints on the version in the app's package.json once npm says a newer one is out", async () => {
+        const fetched: string[] = [];
+        const realFetch = globalThis.fetch;
+        globalThis.fetch = (async (url: string) => (fetched.push(String(url)), Response.json({ latest: "17.18.6" }))) as typeof fetch;
+        try {
+            const text = JSON.stringify({ dependencies: { "@arkitektum/altinn-studio-custom-components": "^17.0.0" } }, null, 4);
+            const document = new FakeDocument(join(app, "package.json"), text);
+            fake.documents.push(document);
+            fake.listeners.open.forEach((listener) => listener(document));
+            await sleep(400);
+            // The first look starts the lookup; its answer draws the hint.
+            await sleep(400);
+            const hints = fake.diagnostics.get(document.uri.toString()) ?? [];
+            // The installed version is the wwwroot copy's, 17.15.0, not the ^17.0.0 written in package.json.
+            assert.deepEqual(
+                hints.map((diagnostic) => [diagnostic.severity, diagnostic.source, diagnostic.message]),
+                [[3, "Altinn Custom Components", packageVersionMessage("17.15.0", "17.18.6")]]
+            );
+            const range = hints[0]?.range as Range;
+            assert.equal(text.slice(document.offsetAt(range.start), document.offsetAt(range.end)), '"^17.0.0"');
+            assert.equal(fetched.length, 1);
+
+            fake.settings["altinnCustomComponents.packageVersionCheck.enabled"] = false;
+            fake.listeners.open.forEach((listener) => listener(document));
+            await sleep(400);
+            assert.equal(fake.diagnostics.has(document.uri.toString()), false);
+            // A package.json outside an App folder is not looked at.
+            fake.settings["altinnCustomComponents.packageVersionCheck.enabled"] = true;
+            const other = new FakeDocument(join(root, "package.json"), text);
+            fake.listeners.open.forEach((listener) => listener(other));
+            await sleep(400);
+            assert.equal(fake.diagnostics.has(other.uri.toString()), false);
+        } finally {
+            globalThis.fetch = realFetch;
+        }
     });
 });
 

@@ -18,6 +18,10 @@ An entry in the app's resource files whose text is close to one the components p
 
 Hovering a custom component's `tagName` in a layout shows what the components package publishes about it: the `dataModelBindings` keys it reads (required, exactly one of a group, optional, and those it no longer reads with what replaced them), each `resourceBindings` key it reads with its default id and that id's text, and a link to its example in the documentation. The bindings come from the package's `dataModelBindingKeys.json` and the text keys from `resourceBindingDefaults.json`, so an app on a package without one of them gets the rest. In Visual Studio the hover is plain text and the link is shown as an address.
 
+### Outdated components package
+
+An app's `App/package.json` gets a hint on the version of `@arkitektum/altinn-studio-custom-components` when a newer one is out on npm. The version compared is the one the app runs, from `node_modules` or the `wwwroot` copy, or the one written in package.json when neither is there. The latest version is looked up on npmjs.org once a day at most, a request of a few bytes that needs no token, and only once a package.json is open. The setting `altinnCustomComponents.packageVersionCheck.enabled` turns it off, as does `{ "packageVersionCheck": false }` in the language server's initialization options in Rider. Visual Studio does not show it, since its extension only looks at layouts and resource files.
+
 ## 1.3.0
 
 Find all references, more help in the app's resource files, warnings for data model paths, and update notifications in all three editors.

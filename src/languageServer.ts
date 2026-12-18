@@ -1,8 +1,9 @@
+import { basename, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readFileSync, writeFileSync } from "node:fs";
-import { basename } from "node:path";
 
 import type { AppTexts, TextInfo } from "./appTexts.ts";
+import { LatestPackageVersion, packageVersionHint } from "./packageVersion.ts";
 import { TEXT_ID_PATTERN, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
 import {
     bindingEntries,
@@ -19,6 +20,7 @@ import {
     inlinePreviews,
     missingMessage,
     nearMatchMessage,
+    packageVersionMessage,
     removeAllCopiesTitle,
     removeCopyTitle,
     textRows,
@@ -29,7 +31,7 @@ import { bindingKeyInfo, findBindingKeyAt } from "./bindingKeys.ts";
 import { componentHover, findTagNameAt } from "./componentHover.ts";
 import { duplicateEntryIds, findPackageDuplicates, fixedIds, planUsePackageId } from "./packageDuplicates.ts";
 import { entryUsage, referenceIdInLayout, referenceIdInResourceFile, referenceLocations } from "./textUsages.ts";
-import { findAppFolder, findResourceFile } from "./textStore.ts";
+import { findAppFolder, findPackageFolder, findResourceFile } from "./textStore.ts";
 import { findCopiedEntries, removalEdits } from "./resourceCopies.ts";
 import { findTextUses, findUnusedEntries } from "./unusedTexts.ts";
 import { planRename, renameRefusal } from "./rename.ts";
@@ -118,6 +120,9 @@ export class LayoutLanguageServer {
     private readonly send: ((message: JsonRpcMessage) => void) | undefined;
     private readonly updateCheck: ServerUpdateCheck | undefined;
     private updateCheckWanted = false;
+    private readonly latestVersion: LatestPackageVersion | undefined;
+    private packageVersionCheckWanted = true;
+    private canRefreshDiagnostics = false;
     private canShowDocument = false;
     private nextRequestId = 1;
     private readonly pendingRequests: Map<string, (result: unknown) => void> = new Map();
@@ -127,11 +132,18 @@ export class LayoutLanguageServer {
 
     constructor(
         log: (line: string) => void = () => undefined,
-        options: { send?: (message: JsonRpcMessage) => void; updateCheck?: ServerUpdateCheck } = {}
+        options: {
+            send?: (message: JsonRpcMessage) => void;
+            updateCheck?: ServerUpdateCheck;
+            /** Looks up the components package's latest version on npm. Left out, the server never looks. */
+            latestPackageVersion?: () => Promise<string | undefined>;
+        } = {}
     ) {
         this.log = log;
         this.send = options.send;
         this.updateCheck = options.updateCheck;
+        const fetchLatest = options.latestPackageVersion;
+        this.latestVersion = fetchLatest ? new LatestPackageVersion(fetchLatest, () => this.refreshDiagnostics()) : undefined;
         this.store = new TextStore({ openDocument: (path) => this.documents.get(path) });
     }
 
@@ -189,8 +201,11 @@ export class LayoutLanguageServer {
                     this.diagnosticsEnabled = options.diagnosticsEnabled;
                 }
                 this.updateCheckWanted = client?.name !== VISUAL_STUDIO_CLIENT && options.updateCheck !== false;
-                const capabilities = params.capabilities as { window?: { showDocument?: { support?: boolean } } } | undefined;
+                this.packageVersionCheckWanted = options.packageVersionCheck !== false;
+                const capabilities = params.capabilities as
+                    { window?: { showDocument?: { support?: boolean } }; workspace?: { diagnostics?: { refreshSupport?: boolean } } } | undefined;
                 this.canShowDocument = capabilities?.window?.showDocument?.support === true;
+                this.canRefreshDiagnostics = capabilities?.workspace?.diagnostics?.refreshSupport === true;
                 this.log(`initialize from ${client?.name ?? "an unnamed client"} ${client?.version ?? ""}`.trim());
                 return {
                     capabilities: {
@@ -592,6 +607,10 @@ export class LayoutLanguageServer {
      * without a text in some of the app's languages, as in VS Code.
      */
     private diagnostics(uri: string): unknown[] {
+        const packageJson = this.diagnosticsEnabled && this.packageVersionCheckWanted ? this.packageVersionDiagnostic(uri) : undefined;
+        if (packageJson) {
+            return packageJson;
+        }
         const copies = this.diagnosticsEnabled ? this.copies(uri) : undefined;
         if (copies) {
             const hint = (node: JsonString, message: string) => ({
@@ -745,6 +764,45 @@ export class LayoutLanguageServer {
         return text !== undefined && found
             ? { text, texts: found.texts, ...(found.bindingDefaults ? { bindingDefaults: found.bindingDefaults } : {}) }
             : undefined;
+    }
+
+    /**
+     * In an app's `App/package.json`, the hint on the components package's version when a newer one is out, or none.
+     * Undefined for any other file. The first request starts the lookup, and the editor is asked to pull again when it
+     * has an answer.
+     */
+    private packageVersionDiagnostic(uri: string): unknown[] | undefined {
+        const path = toPath(uri);
+        if (!path || basename(path) !== "package.json" || basename(dirname(path)) !== "App" || !this.latestVersion) {
+            return undefined;
+        }
+        const text = this.store.readText(path);
+        const hint =
+            text === undefined
+                ? undefined
+                : packageVersionHint(parseJsonTree(text), findPackageFolder(dirname(path))?.version, this.latestVersion.get());
+        return text !== undefined && hint
+            ? [
+                  {
+                      range: { start: positionAt(text, hint.node.offset), end: positionAt(text, hint.node.offset + hint.node.length) },
+                      severity: 4,
+                      source: "Altinn Custom Components",
+                      message: packageVersionMessage(hint.current, hint.latest)
+                  }
+              ]
+            : [];
+    }
+
+    /** Asks the editor to pull diagnostics again, when it says it can be asked. */
+    private refreshDiagnostics(): void {
+        if (this.send && this.canRefreshDiagnostics) {
+            void this.request("workspace/diagnostic/refresh", null);
+        }
+    }
+
+    /** Settles when a lookup of the package's latest version in progress has, for tests. */
+    packageVersionSettled(): Promise<void> {
+        return this.latestVersion?.settled() ?? Promise.resolve();
     }
 
     /** The hover on a component's `tagName` at a position, when the package knows the component. */

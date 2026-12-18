@@ -1,12 +1,13 @@
 import * as vscode from "vscode";
+import { dirname, join } from "node:path";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 import type { JsonNode, JsonString } from "./jsonTree.ts";
+import { LatestPackageVersion, fetchLatestPackageVersion, packageVersionHint } from "./packageVersion.ts";
 import type { Release, UpdateHost } from "./updateCheck.ts";
 import { TEXT_ID_PATTERN, findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
-import { TextStore, findAppFolder, findResourceFile } from "./textStore.ts";
+import { TextStore, findAppFolder, findPackageFolder, findResourceFile } from "./textStore.ts";
 import {
     bindingEntries,
     bindingKeyHover,
@@ -20,6 +21,7 @@ import {
     inlinePreviews,
     missingMessage,
     nearMatchMessage,
+    packageVersionMessage,
     removeAllCopiesTitle,
     removeCopyTitle,
     unusedEntryMessage,
@@ -48,6 +50,9 @@ const LAYOUT_SELECTOR: vscode.DocumentFilter = { language: "json", scheme: "file
 
 /** The app's own resource files, where entries that copy the package's texts are pointed out and can be removed. */
 const RESOURCE_SELECTOR: vscode.DocumentFilter = { language: "json", scheme: "file", pattern: "**/App/config/texts/resource.*.json" };
+
+/** An app's package.json, where an outdated components package is pointed out. */
+const PACKAGE_SELECTOR: vscode.DocumentFilter = { language: "json", scheme: "file", pattern: "**/App/package.json" };
 
 /** The files whose changes change what the layouts show. node_modules is left to the per-request check, since VS Code does not watch it. */
 const TEXT_FILE_GLOBS = ["**/App/config/texts/resource.*.json", "**/App/wwwroot/altinn-studio-custom-components/resource.*.json"];
@@ -94,7 +99,33 @@ export function activate(context: vscode.ExtensionContext): void {
         return findPackageDuplicates(app.texts, app.usageRules, app.usageRules ? store.textUseSources(appFolder) : undefined);
     };
 
+    /** Once npm answers, the open package.json files are drawn again with what it said. */
+    const latestVersion = new LatestPackageVersion(
+        () => fetchLatestPackageVersion(),
+        () => vscode.workspace.textDocuments.filter((document) => vscode.languages.match(PACKAGE_SELECTOR, document)).forEach(scheduleDiagnostics)
+    );
+
     const refreshDiagnostics = (document: vscode.TextDocument): void => {
+        if (vscode.languages.match(PACKAGE_SELECTOR, document)) {
+            if (!config().get("diagnostics.enabled", true) || !config().get("packageVersionCheck.enabled", true)) {
+                diagnostics.delete(document.uri);
+                return;
+            }
+            const appFolder = dirname(document.uri.fsPath);
+            const hint = packageVersionHint(trees.get(document), findPackageFolder(appFolder)?.version, latestVersion.get());
+            if (!hint) {
+                diagnostics.delete(document.uri);
+                return;
+            }
+            const diagnostic = new vscode.Diagnostic(
+                rangeOf(document, hint.node),
+                packageVersionMessage(hint.current, hint.latest),
+                vscode.DiagnosticSeverity.Hint
+            );
+            diagnostic.source = "Altinn Custom Components";
+            diagnostics.set(document.uri, [diagnostic]);
+            return;
+        }
         const copies = copiesIn(document);
         if (copies) {
             if (!config().get("diagnostics.enabled", true)) {

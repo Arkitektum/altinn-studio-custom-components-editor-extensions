@@ -312,6 +312,11 @@ export function usePackageIdTitle(id: string, packageId: string): string {
     return `Use the package's "${packageId}" instead of "${id}"`;
 }
 
+/** The hint on the components package's version in an app's package.json when a newer one is out. */
+export function packageVersionMessage(current: string, latest: string): string {
+    return `Version ${latest} of the components package is out, and this app is on ${current}. Updating brings the package's fixes and the hints in this extension that need a newer package; build the app afterwards so wwwroot gets the new files.`;
+}
+
 /** The quick fix that removes one copied entry. */
 export function removeCopyTitle(id: string): string {
     return `Remove the app's copy of "${id}"`;
