@@ -78,4 +78,5 @@ jobs:
                   name: language-server
                   path: artifacts/language-server
                   if-no-files-found: error
-                  retention-days: 30
+                  # The repository keeps artifacts for 1 day at most; asking for more only earns a warning.
+                  retention-days: 1
