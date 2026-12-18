@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Works in untrusted folders
+
+VS Code no longer turns the extension off in folders that are not trusted (Restricted Mode), so it no longer needs "Enable (Workspace)" in every project. It only reads the app's layout, resource and data model files and never runs anything from the folder.
+
 ## 1.3.0
 
 Find all references, more help in the app's resource files, warnings for data model paths, and update notifications in all three editors.

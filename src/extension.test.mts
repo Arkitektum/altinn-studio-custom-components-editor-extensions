@@ -738,3 +738,10 @@ describe("update check", () => {
         assert.deepEqual(fake.executed, []);
     });
 });
+
+describe("manifest", () => {
+    it("runs in untrusted folders, since it only reads the app's JSON files", () => {
+        const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+        assert.deepEqual(manifest.capabilities?.untrustedWorkspaces, { supported: true });
+    });
+});

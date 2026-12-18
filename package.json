@@ -28,6 +28,11 @@
         "text resources"
     ],
     "main": "./out/extension.js",
+    "capabilities": {
+        "untrustedWorkspaces": {
+            "supported": true
+        }
+    },
     "activationEvents": [
         "workspaceContains:**/App/ui/**/layouts/*.json",
         "onLanguage:json"
