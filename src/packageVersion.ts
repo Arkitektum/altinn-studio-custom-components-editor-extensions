@@ -10,7 +10,7 @@ import { isNewer, parseVersion } from "./updateCheck.ts";
  */
 
 export const PACKAGE_NAME = "@arkitektum/altinn-studio-custom-components";
-export const DIST_TAGS_URL = `https://registry.npmjs.org/-/package/${PACKAGE_NAME.replace("/", "%2F")}/dist-tags`;
+export const DIST_TAGS_URL = `https://registry.npmjs.org/-/package/${encodeURIComponent(PACKAGE_NAME)}/dist-tags`;
 /** How long a fetched latest version is used before it is fetched again, and how long a failed fetch waits. */
 export const LATEST_VERSION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
