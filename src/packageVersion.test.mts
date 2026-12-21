@@ -10,7 +10,7 @@ describe("fetchLatestPackageVersion", () => {
         const answer = (body: unknown, status = 200) =>
             (async (url: string) => (asked.push(String(url)), new Response(JSON.stringify(body), { status }))) as unknown as typeof fetch;
         assert.equal(await fetchLatestPackageVersion(answer({ latest: "17.18.6", alpha: "17.19.0-alpha.1" })), "17.18.6");
-        assert.deepEqual(asked, ["https://registry.npmjs.org/-/package/@arkitektum%2Faltinn-studio-custom-components/dist-tags"]);
+        assert.deepEqual(asked, ["https://registry.npmjs.org/-/package/%40arkitektum%2Faltinn-studio-custom-components/dist-tags"]);
         assert.equal(DIST_TAGS_URL, asked[0]);
         assert.equal(await fetchLatestPackageVersion(answer({ latest: "18.0.0-alpha.1" })), undefined);
         assert.equal(await fetchLatestPackageVersion(answer({ alpha: "1.0.0" })), undefined);
