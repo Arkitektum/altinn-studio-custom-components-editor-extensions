@@ -1,9 +1,9 @@
 import { findFooterTexts, findNamedTexts, findOptionListTexts } from "./textReferences.ts";
+import { isValidJson, parseJsonTree } from "./jsonTree.ts";
 import type { AppTexts } from "./appTexts.ts";
 import type { JsonString } from "./jsonTree.ts";
 import { basename } from "node:path";
 import { entryIds } from "./resourceCopies.ts";
-import { parseJsonTree } from "./jsonTree.ts";
 
 /**
  * The entries of an app's resource file whose text nothing uses, by the rules the statistics page's resource usage list
@@ -99,6 +99,13 @@ export interface TextUses {
     named: Set<string>;
     pageNames: Set<string>;
     tagNames: Set<string>;
+    /** Whether every use is known, see {@link isReadInFull}. */
+    complete: boolean;
+}
+
+/** Whether every layout, the footer and every option list is valid JSON. What comes after an error in one is not read, so a use there is missed. */
+export function isReadInFull({ layouts, footer, optionLists }: TextUseSources): boolean {
+    return [...layouts, ...optionLists, ...(footer ? [footer] : [])].every((file) => isValidJson(file.text));
 }
 
 /** The ids the app's files name, its page names and the tag names of the components it places. */
@@ -124,14 +131,18 @@ export function findTextUses(sources: TextUseSources): TextUses {
         findTextsOutsideLayouts(sources).map((text) => text.value),
         named
     );
-    return { named, pageNames, tagNames };
+    return { named, pageNames, tagNames, complete: isReadInFull(sources) };
 }
 
 /**
  * The id strings of the file's entries that nothing uses. Only with the package's rules: without them an id Altinn reads
- * would look unused, so the caller hints at nothing, and need not read the app's files either.
+ * would look unused, so the caller hints at nothing, and need not read the app's files either. None while one of the app's
+ * files is not valid JSON, since its uses are then not all known.
  */
 export function findUnusedEntries(text: string, texts: AppTexts, rules: TextUsageRules, uses: TextUses): JsonString[] {
+    if (!uses.complete) {
+        return [];
+    }
     const placedPatterns = [...rules.formDataResourceIdPatterns].filter(([tagName]) => uses.tagNames.has(tagName)).map(([, pattern]) => pattern);
     return entryIds(text).filter(({ value: id }) => {
         const inPackage = texts.get(id)?.values.some((value) => value.source === "package" || value.packageValue !== undefined) === true;

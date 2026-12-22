@@ -179,6 +179,17 @@ describe("findPackageDuplicates", () => {
         assert.equal(replaceable(page(layout("app.layout"))), true);
         assert.equal(replaceable(page(layout("app.layout")), page(broken)), false);
     });
+
+    it("marks nothing replaceable while the footer or an option list is not valid JSON", () => {
+        const app = texts({ nb: [["app.layout", "Tak"]] }, { nb: [["pkg.roof", "Tak"]] });
+        const layouts = [{ path: "/app/ui/form/layouts/Side1.json", text: layout("app.layout") }];
+        const replaceable = (sources: Partial<TextUseSources>) =>
+            findPackageDuplicates(app, rules, { layouts, optionLists: [], ...sources }).get("app.layout")?.replaceable;
+        const list = (text: string) => ({ path: "/app/options/list.json", text });
+        assert.equal(replaceable({ optionLists: [list("[]")], footer: { path: "/app/ui/footer.json", text: "{}" } }), true);
+        assert.equal(replaceable({ optionLists: [list("[]"), list('[ , { "label": "app.layout" }]')] }), false);
+        assert.equal(replaceable({ footer: { path: "/app/ui/footer.json", text: '{ , "footer": [] }' } }), false);
+    });
 });
 
 describe("duplicateEntryIds", () => {

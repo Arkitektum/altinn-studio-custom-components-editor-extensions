@@ -15,7 +15,7 @@ function resourceFile(language: string, entries: [string, string][]): string {
 }
 
 function noUses(overrides: Partial<TextUses> = {}): TextUses {
-    return { named: new Set(), pageNames: new Set(), tagNames: new Set(), ...overrides };
+    return { named: new Set(), pageNames: new Set(), tagNames: new Set(), complete: true, ...overrides };
 }
 
 describe("parseTextUsageRules", () => {
@@ -113,6 +113,15 @@ describe("findTextUses", () => {
         assert.deepEqual([...uses.named], []);
         assert.deepEqual([...uses.pageNames], ["Page"]);
     });
+
+    it("is complete only while the layouts, the footer and the option lists are all valid JSON", () => {
+        const complete = (sources: Partial<TextUseSources>) => findTextUses({ layouts: [], optionLists: [], ...sources }).complete;
+        assert.equal(complete({}), true);
+        assert.equal(complete({ layouts: [file("{}")], optionLists: [file("[]")], footer: file("{}"), process: file("<bpmn />") }), true);
+        assert.equal(complete({ layouts: [file("{}"), file("{")] }), false);
+        assert.equal(complete({ optionLists: [file("[]"), file("[")] }), false);
+        assert.equal(complete({ footer: file("{") }), false);
+    });
 });
 
 describe("findUnusedEntries", () => {
@@ -140,6 +149,10 @@ describe("findUnusedEntries", () => {
 
     it("counts ids built from the form data only in an app that places that component", () => {
         assert.deepEqual(ids(noUses({ tagNames: new Set(["custom-grouplist-utfall-svar-type"]) })), ["app.unused", "app.named", "Summary"]);
+    });
+
+    it("hints at nothing while not every use is known", () => {
+        assert.deepEqual(ids(noUses({ complete: false })), []);
     });
 
     it("hints at nothing in a file that is not valid JSON", () => {

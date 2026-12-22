@@ -2,9 +2,8 @@ import type { AppTexts, TextInfo } from "./appTexts.ts";
 import type { FileEdits, TextEdit } from "./rename.ts";
 import type { TextUsageRules, TextUseSources } from "./unusedTexts.ts";
 import { entryIds, entryIndexes, removalEdits } from "./resourceCopies.ts";
+import { findTextUses, isReadInFull } from "./unusedTexts.ts";
 import type { JsonString } from "./jsonTree.ts";
-import { findTextUses } from "./unusedTexts.ts";
-import { isValidJson } from "./jsonTree.ts";
 import { layoutUsages } from "./textUsages.ts";
 
 /**
@@ -22,7 +21,7 @@ export interface PackageDuplicate {
     /**
      * Whether only layouts name the id, so switching them to a package id and removing the app's entries leaves nothing
      * behind. Only known with the package's rules, since without them an id Altinn reads itself cannot be told apart, and
-     * only while every layout is valid JSON, since what comes after an error in one is not read.
+     * only while every layout, the footer and every option list is valid JSON, since what comes after an error is not read.
      */
     replaceable: boolean;
     /** Whether the footer, an option list or the process names the id. Those are not changed by the quick fix. */
@@ -38,7 +37,7 @@ export function findPackageDuplicates(texts: AppTexts, rules?: TextUsageRules, s
     const byText = packageIdsByText(texts);
     const fixed = fixedIds(rules, sources);
     const outside = rules && sources ? findTextUses({ ...sources, layouts: [] }).named : undefined;
-    const allUsesKnown = outside !== undefined && sources?.layouts.every((layout) => isValidJson(layout.text)) === true;
+    const allUsesKnown = rules !== undefined && sources !== undefined && isReadInFull(sources);
     const found: Map<string, PackageDuplicate> = new Map();
     for (const id of texts.ids) {
         const info = texts.get(id);
