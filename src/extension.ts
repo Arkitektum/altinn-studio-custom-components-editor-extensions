@@ -523,6 +523,9 @@ export function activate(context: vscode.ExtensionContext): void {
         }),
         vscode.workspace.onDidCloseTextDocument((document) => {
             trees.forget(document);
+            // One still waiting would put the closed file's problems back.
+            clearTimeout(pending.get(document.uri.toString()));
+            pending.delete(document.uri.toString());
             diagnostics.delete(document.uri);
             if (isTextFile(document)) {
                 textsChanged();

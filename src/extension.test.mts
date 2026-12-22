@@ -791,6 +791,27 @@ describe("diagnostics", () => {
         );
     });
 
+    it("shows nothing for a layout closed right after an edit, and shows it again once it is opened", async () => {
+        const uri = layout.uri.toString();
+        fake.listeners.open.forEach((listener) => listener(layout));
+        await sleep(400);
+        assert.ok(fake.diagnostics.has(uri));
+        const index = fake.documents.indexOf(layout);
+        try {
+            fake.listeners.change.forEach((listener) => listener({ document: layout }));
+            fake.documents.splice(index, 1);
+            fake.listeners.close.forEach((listener) => listener(layout));
+            assert.equal(fake.diagnostics.has(uri), false);
+            await sleep(400);
+            assert.equal(fake.diagnostics.has(uri), false);
+        } finally {
+            fake.documents.splice(index, 0, layout);
+        }
+        fake.listeners.open.forEach((listener) => listener(layout));
+        await sleep(400);
+        assert.ok(fake.diagnostics.has(uri));
+    });
+
     it("can be switched off", async () => {
         fake.settings["altinnCustomComponents.diagnostics.enabled"] = false;
         fake.listeners.open.forEach((listener) => listener(layout));
