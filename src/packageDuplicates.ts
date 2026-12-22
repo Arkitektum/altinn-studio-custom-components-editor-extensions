@@ -20,7 +20,8 @@ export interface PackageDuplicate {
     packageIds: string[];
     /**
      * Whether only layouts name the id, so switching them to a package id and removing the app's entries leaves nothing
-     * behind. Only known with the package's rules, since without them an id Altinn reads itself cannot be told apart.
+     * behind. Only known with the package's rules, since without them an id Altinn reads itself cannot be told apart, and
+     * only while every layout is valid JSON, since what comes after an error in one is not read.
      */
     replaceable: boolean;
     /** Whether the footer, an option list or the process names the id. Those are not changed by the quick fix. */
@@ -36,6 +37,7 @@ export function findPackageDuplicates(texts: AppTexts, rules?: TextUsageRules, s
     const byText = packageIdsByText(texts);
     const fixed = fixedIds(rules, sources);
     const outside = rules && sources ? findTextUses({ ...sources, layouts: [] }).named : undefined;
+    const allUsesKnown = outside !== undefined && sources?.layouts.every((layout) => isValidJson(layout.text)) === true;
     const found: Map<string, PackageDuplicate> = new Map();
     for (const id of texts.ids) {
         const info = texts.get(id);
@@ -53,7 +55,7 @@ export function findPackageDuplicates(texts: AppTexts, rules?: TextUsageRules, s
             continue;
         }
         const namedOutsideLayouts = outside?.has(id) === true;
-        found.set(id, { id, packageIds, replaceable: outside !== undefined && !namedOutsideLayouts, namedOutsideLayouts });
+        found.set(id, { id, packageIds, replaceable: allUsesKnown && !namedOutsideLayouts, namedOutsideLayouts });
     }
     return found;
 }
@@ -77,7 +79,7 @@ export function duplicateEntryIds(text: string, duplicates: Map<string, PackageD
 }
 
 /**
- * The edits that switch every layout reference to `id` over to `packageId` and remove the entries for `id` from each of
+ * The edits that switch every use of `id` in the layouts over to `packageId` and remove the entries for `id` from each of
  * the app's resource files. Files with nothing to change are left out.
  */
 export function usePackageIdEdits(
@@ -113,6 +115,15 @@ export function planUsePackageId(
         return path !== undefined && text !== undefined ? [{ path, text }] : [];
     });
     return usePackageIdEdits(id, packageId, layouts, resourceFiles);
+}
+
+function isValidJson(text: string): boolean {
+    try {
+        JSON.parse(text);
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 /** Whether only the app has the id: no text for it comes from the package, in any language. */

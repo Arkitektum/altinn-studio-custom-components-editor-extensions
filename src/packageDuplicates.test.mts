@@ -169,6 +169,16 @@ describe("findPackageDuplicates", () => {
         assert.equal(unruled.size, 5);
         assert.ok([...unruled.values()].every((duplicate) => !duplicate.replaceable));
     });
+
+    it("marks nothing replaceable while a layout is not valid JSON, since a use after the error is not seen", () => {
+        const app = texts({ nb: [["app.layout", "Tak"]] }, { nb: [["pkg.roof", "Tak"]] });
+        const page = (text: string) => ({ path: "/app/ui/form/layouts/Side1.json", text });
+        const broken = layout("app.layout").replace("{", "{ , ");
+        const replaceable = (...layouts: { path: string; text: string }[]) =>
+            findPackageDuplicates(app, rules, { layouts, optionLists: [] }).get("app.layout")?.replaceable;
+        assert.equal(replaceable(page(layout("app.layout"))), true);
+        assert.equal(replaceable(page(layout("app.layout")), page(broken)), false);
+    });
 });
 
 describe("duplicateEntryIds", () => {
@@ -217,6 +227,17 @@ describe("usePackageIdEdits", () => {
         assert.equal(apply(page, files[0]!.edits), layout("pkg.roof", "app.wall", "pkg.roof"));
         assert.deepEqual(JSON.parse(apply(nb, files[1]!.edits)), JSON.parse(resourceFile("nb", [["app.wall", "Vegg"]])));
         assert.deepEqual(JSON.parse(apply(en, files[2]!.edits)).resources, []);
+    });
+});
+
+describe("usePackageIdEdits with options in a layout", () => {
+    it("switches an option's label too, which would otherwise name the removed entry", () => {
+        const page = (id: string) =>
+            JSON.stringify({
+                data: { layout: [{ id: "r", type: "RadioButtons", textResourceBindings: { title: id }, options: [{ value: "1", label: id }] }] }
+            });
+        const files = usePackageIdEdits("app.yes", "pkg.yes", [{ path: "/page.json", text: page("app.yes") }], []);
+        assert.equal(apply(page("app.yes"), files[0]!.edits), page("pkg.yes"));
     });
 });
 

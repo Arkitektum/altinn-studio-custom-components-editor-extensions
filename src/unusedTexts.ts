@@ -2,7 +2,7 @@ import type { AppTexts } from "./appTexts.ts";
 import type { JsonString } from "./jsonTree.ts";
 import { basename } from "node:path";
 import { entryIds } from "./resourceCopies.ts";
-import { findReferences } from "./textReferences.ts";
+import { findNamedTexts } from "./textReferences.ts";
 import { parseJsonTree } from "./jsonTree.ts";
 
 /**
@@ -71,17 +71,16 @@ export function findTextUses(sources: TextUseSources): TextUses {
     const tagNames: Set<string> = new Set();
     for (const { path, text } of sources.layouts) {
         pageNames.add(basename(path).replace(/\.json$/i, ""));
-        for (const reference of findReferences(parseJsonTree(text))) {
-            named.add(reference.node.value);
-        }
+        addStrings(
+            findNamedTexts(parseJsonTree(text)).map((node) => node.value),
+            named
+        );
         const layout = parseOrUndefined(text);
         const components = isObject(layout) && isObject(layout.data) && Array.isArray(layout.data.layout) ? layout.data.layout : [];
         for (const component of components.filter(isObject)) {
             if (typeof component.tagName === "string") {
                 tagNames.add(component.tagName.toLowerCase());
             }
-            // The options of one of Altinn's own components, written in the layout.
-            addOptionTexts(component.options, named);
         }
     }
     const footer = sources.footer === undefined ? undefined : parseOrUndefined(sources.footer);

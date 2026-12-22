@@ -92,6 +92,37 @@ export function findReferences(root: JsonNode | undefined): TextReference[] {
     return references;
 }
 
+/** The texts of an option that Altinn's own components look up as text ids. */
+const OPTION_TEXT_KEYS: ReadonlySet<unknown> = new Set(["label", "description", "helpText"]);
+
+/** Whether a string is a text of an option written in a layout: `data.layout[n].options[n].label`, `description` or `helpText`. */
+function isOptionText({ isKey, node, path }: JsonLocation): boolean {
+    return (
+        !isKey &&
+        node.type === "string" &&
+        path.length === 6 &&
+        path[0] === "data" &&
+        path[1] === "layout" &&
+        path[3] === "options" &&
+        OPTION_TEXT_KEYS.has(path[5])
+    );
+}
+
+/**
+ * Every string in a layout that can name a text id, in document order: the text references, and the texts of options
+ * written in the layout. An option's text is often literal, so it is no {@link TextReference}, which would have it
+ * checked and completed as an id.
+ */
+export function findNamedTexts(root: JsonNode | undefined): JsonString[] {
+    const named: JsonString[] = [];
+    visitStrings(root, (location) => {
+        if (classifyLocation(location) || isOptionText(location)) {
+            named.push(location.node as JsonString);
+        }
+    });
+    return named;
+}
+
 /** The string at the offset, whatever it is, for hovers that work on any id in the layout. */
 export function findStringAt(root: JsonNode | undefined, offset: number): JsonString | undefined {
     const location = findLocationAt(root, offset);

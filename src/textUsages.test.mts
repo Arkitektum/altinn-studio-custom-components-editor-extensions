@@ -64,6 +64,28 @@ describe("layoutUsages", () => {
     });
 });
 
+describe("layoutUsages in options", () => {
+    const text = JSON.stringify({
+        data: {
+            layout: [
+                {
+                    id: "r",
+                    type: "RadioButtons",
+                    textResourceBindings: { title: "app.yes" },
+                    options: [{ value: "app.yes", label: "app.yes", description: "app.yes", helpText: "app.yes" }]
+                },
+                { id: "c", type: "Custom", label: "app.yes", other: { options: [{ label: "app.yes" }] }, rows: [{ label: "app.yes" }] },
+                { id: "d", type: "Dropdown", options: [{ label: ["equals", "app.yes", "app.yes"] }] }
+            ]
+        }
+    });
+
+    it("finds the texts of options written in a layout, but not their values or a label elsewhere", () => {
+        const before = layoutUsages("app.yes", [{ path: "/a.json", text }]).map((usage) => /"(\w+)":$/.exec(text.slice(0, usage.offset))?.[1]);
+        assert.deepEqual(before, ["title", "label", "description", "helpText"]);
+    });
+});
+
 describe("referenceIdInLayout", () => {
     const tree = parseJsonTree(first.text);
 

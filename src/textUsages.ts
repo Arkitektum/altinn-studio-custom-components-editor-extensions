@@ -1,7 +1,7 @@
 import type { AppTexts, TextInfo } from "./appTexts.ts";
 import type { JsonNode, JsonString } from "./jsonTree.ts";
 import { basename, dirname } from "node:path";
-import { findReferenceAt, findReferences, findStringAt } from "./textReferences.ts";
+import { findNamedTexts, findReferenceAt, findStringAt } from "./textReferences.ts";
 import { definitionTargets } from "./appTexts.ts";
 import { entryIdAt } from "./resourceCopies.ts";
 import { parseJsonTree } from "./jsonTree.ts";
@@ -22,14 +22,14 @@ export interface Usage {
 }
 
 /**
- * Every reference to `id` in the layouts, in their order and then in document order. Only closed strings count, so a
- * half-typed one is left out.
+ * Every use of `id` in the layouts, in their order and then in document order: the text references and the texts of
+ * options written in a layout. Only closed strings count, so a half-typed one is left out.
  */
 export function layoutUsages(id: string, layouts: { path: string; text: string }[]): Usage[] {
     return layouts.flatMap(({ path, text }) =>
-        findReferences(parseJsonTree(text))
-            .filter((reference) => reference.node.value === id && reference.node.closed)
-            .map((reference) => ({ path, text, offset: reference.node.offset, length: reference.node.length }))
+        findNamedTexts(parseJsonTree(text))
+            .filter((node) => node.value === id && node.closed)
+            .map((node) => ({ path, text, offset: node.offset, length: node.length }))
     );
 }
 
