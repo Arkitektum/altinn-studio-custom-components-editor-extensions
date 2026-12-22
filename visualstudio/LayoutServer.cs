@@ -6,6 +6,7 @@ using System.ComponentModel;
 using System.ComponentModel.Composition;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -31,14 +32,29 @@ internal sealed class LayoutServer
     /// cannot hang Visual Studio when the UI thread waits for it.
     /// </summary>
     private readonly ReentrantSemaphore gate;
-    private readonly Dictionary<string, int> sentVersions = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The documents the server has open, by address: the editor's buffer and the version of its text last sent.</summary>
+    private readonly Dictionary<string, (ITextBuffer Buffer, int Version)> sent = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Marks a buffer whose document Visual Studio has closed, in the buffer's own properties.</summary>
+    private readonly object closedKey = new();
     private JsonRpc? rpc;
     private int starts;
 
     [ImportingConstructor]
-    public LayoutServer(JoinableTaskContext joinableTaskContext)
+    public LayoutServer(JoinableTaskContext joinableTaskContext, ITextDocumentFactoryService documents)
     {
         this.gate = ReentrantSemaphore.Create(1, joinableTaskContext, ReentrantSemaphore.ReentrancyMode.NotRecognized);
+        documents.TextDocumentDisposed += (_, args) =>
+        {
+            ITextBuffer? buffer = args.TextDocument.TextBuffer;
+            string? path = args.TextDocument.FilePath;
+            if (buffer is not null && (LayoutFiles.IsLayout(path) || LayoutFiles.IsAppResource(path)))
+            {
+                buffer.Properties[this.closedKey] = true;
+                _ = joinableTaskContext.Factory.RunAsync(() => this.CloseAsync(buffer));
+            }
+        };
     }
 
     /// <summary>
@@ -54,6 +70,12 @@ internal sealed class LayoutServer
             await this.gate.ExecuteAsync(
                 async () =>
                 {
+                    // A request that waited while its document was closed would open the document again.
+                    if (snapshot.TextBuffer.Properties.ContainsProperty(this.closedKey))
+                    {
+                        return;
+                    }
+
                     connection = await this.ConnectAsync().ConfigureAwait(false);
                     if (connection is not null)
                     {
@@ -89,17 +111,24 @@ internal sealed class LayoutServer
         }
     }
 
-    /// <summary>The server's text of a layout is kept equal to the editor's: opened once, then replaced whenever it changes.</summary>
+    /// <summary>
+    /// The server's text of a layout is kept equal to the editor's: opened once, then replaced whenever it changes. A
+    /// layout opened anew has a new buffer, whose versions start over, so the buffers are compared too.
+    /// </summary>
     private async Task SendTextAsync(JsonRpc connection, string uri, ITextSnapshot snapshot)
     {
+        ITextBuffer buffer = snapshot.TextBuffer;
         int version = snapshot.Version.VersionNumber;
-        if (!this.sentVersions.TryGetValue(uri, out int sent))
+
+        // A renamed file keeps its buffer.
+        await this.SendClosedAsync(connection, buffer, uri).ConfigureAwait(false);
+        if (!this.sent.TryGetValue(uri, out (ITextBuffer Buffer, int Version) last))
         {
             await connection.NotifyWithParameterObjectAsync(
                 "textDocument/didOpen",
                 new JObject { ["textDocument"] = new JObject { ["uri"] = uri, ["languageId"] = "json", ["version"] = version, ["text"] = snapshot.GetText() } }).ConfigureAwait(false);
         }
-        else if (sent != version)
+        else if (last.Buffer != buffer || last.Version != version)
         {
             await connection.NotifyWithParameterObjectAsync(
                 "textDocument/didChange",
@@ -110,7 +139,39 @@ internal sealed class LayoutServer
                 }).ConfigureAwait(false);
         }
 
-        this.sentVersions[uri] = version;
+        this.sent[uri] = (buffer, version);
+    }
+
+    /// <summary>Tells the server a document is closed, so it reads the file from disk again. Does not start the server.</summary>
+    private async Task CloseAsync(ITextBuffer buffer)
+    {
+        try
+        {
+            await this.gate.ExecuteAsync(
+                async () =>
+                {
+                    if (this.rpc is not null)
+                    {
+                        await this.SendClosedAsync(this.rpc, buffer).ConfigureAwait(false);
+                    }
+                }).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is ConnectionLostException || error is ObjectDisposedException)
+        {
+            Log.Write($"textDocument/didClose failed: {error.Message}");
+        }
+    }
+
+    /// <summary>Closes every address the server has a buffer open under, except the one given.</summary>
+    private async Task SendClosedAsync(JsonRpc connection, ITextBuffer buffer, string? exceptUri = null)
+    {
+        foreach (string uri in this.sent.Where(entry => entry.Value.Buffer == buffer && !string.Equals(entry.Key, exceptUri, StringComparison.OrdinalIgnoreCase)).Select(entry => entry.Key).ToList())
+        {
+            this.sent.Remove(uri);
+            await connection.NotifyWithParameterObjectAsync(
+                "textDocument/didClose",
+                new JObject { ["textDocument"] = new JObject { ["uri"] = uri } }).ConfigureAwait(false);
+        }
     }
 
     private async Task<JsonRpc?> ConnectAsync()
@@ -170,7 +231,7 @@ internal sealed class LayoutServer
         {
             Log.Write($"The language server stopped: {args.Reason} {args.Description}");
             this.rpc = null;
-            this.sentVersions.Clear();
+            this.sent.Clear();
         };
         connection.StartListening();
 

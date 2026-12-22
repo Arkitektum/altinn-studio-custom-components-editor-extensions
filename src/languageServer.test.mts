@@ -152,6 +152,18 @@ describe("hover", () => {
         assert.match(hover(server, layoutUri, at(layoutText, '"resource.title"'))?.contents.value ?? "", /\| Ulagret<br>Package: Pakkens tittel \|/);
     });
 
+    it("reads a closed resource file from disk again, without the changes that were not saved", () => {
+        const server = new LayoutLanguageServer();
+        const uri = pathToFileURL(appTexts).href;
+        const unsaved = JSON.stringify({ language: "nb", resources: [{ id: "resource.title", value: "Ulagret" }] });
+        const shown = () => hover(server, layoutUri, at(layoutText, '"resource.title"'))?.contents.value ?? "";
+        server.handle({ jsonrpc: "2.0", method: "textDocument/didOpen", params: { textDocument: { uri, text: unsaved, version: 1 } } });
+        assert.match(shown(), /Ulagret/);
+        server.handle({ jsonrpc: "2.0", method: "textDocument/didClose", params: { textDocument: { uri } } });
+        assert.match(shown(), /Tittel fra appen/);
+        assert.doesNotMatch(shown(), /Ulagret/);
+    });
+
     it("answers null outside layout files, outside strings, and for unknown ids outside resourceBindings", () => {
         const server = new LayoutLanguageServer();
         const elsewhere = join(app, "ui", "form", "Settings.json");
