@@ -86,6 +86,52 @@ describe("layoutUsages in options", () => {
     });
 });
 
+describe("layoutUsages in Altinn's own components", () => {
+    /** The property names before each use of `app.id` in a layout with only this component. */
+    const usedAt = (component: Record<string, unknown>) => {
+        const text = JSON.stringify({ data: { layout: [component] } });
+        return layoutUsages("app.id", [{ path: "/a.json", text }]).map((usage) => /"(\w+)":$/.exec(text.slice(0, usage.offset))?.[1]);
+    };
+    const id = "app.id";
+
+    it("finds a subform's column headers, but not what its cells show", () => {
+        const tableColumns = [
+            { headerContent: "other.id", cellContent: { query: id } },
+            { headerContent: id, cellContent: { query: id, default: id } }
+        ];
+        assert.deepEqual(usedAt({ id, type: "Subform", layoutSet: id, tableColumns }), ["headerContent"]);
+    });
+
+    it("finds the titles of tabs, but not their ids, icons or children", () => {
+        assert.deepEqual(usedAt({ type: "Tabs", tabs: [{ id, title: id, icon: id, children: [id] }] }), ["title"]);
+    });
+
+    it("finds the texts of cards, but not their media or children", () => {
+        const cards = [{ media: id, title: id, description: id, footer: id, children: [id] }];
+        assert.deepEqual(usedAt({ type: "Cards", cards }), ["title", "description", "footer"]);
+    });
+
+    it("finds the headers of a table and a list, but not the fields they show", () => {
+        assert.deepEqual(usedAt({ type: "SimpleTable", columns: [{ header: id, accessors: [id] }] }), ["header"]);
+        assert.deepEqual(usedAt({ type: "List", tableHeaders: { name: id }, sortableColumns: [id] }), ["name"]);
+    });
+
+    it("finds the texts of grid cells, also in the rows around a repeating group", () => {
+        const rows = [{ cells: [null, { component: id }, { labelFrom: id }, { text: id, help: id }] }];
+        assert.deepEqual(usedAt({ type: "Grid", rows }), ["text", "help"]);
+        assert.deepEqual(usedAt({ type: "RepeatingGroup", rowsBefore: rows, rowsAfter: rows }), ["text", "help", "text", "help"]);
+    });
+
+    it("finds the texts of options made from a repeating group, but not the group or the value", () => {
+        const source = { group: id, value: id, label: id, description: id, helpText: id };
+        assert.deepEqual(usedAt({ type: "Dropdown", source }), ["label", "description", "helpText"]);
+    });
+
+    it("finds none of them deeper in a component", () => {
+        assert.deepEqual(usedAt({ type: "Custom", other: { tabs: [{ title: id }], tableHeaders: { name: id } } }), []);
+    });
+});
+
 describe("referenceIdInLayout", () => {
     const tree = parseJsonTree(first.text);
 

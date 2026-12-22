@@ -47,7 +47,7 @@ describe("parseTextUsageRules", () => {
 describe("findTextUses", () => {
     const file = (text: string) => ({ path: "/app/App/file", text });
 
-    it("finds the ids layouts name in bindings, expressions and inline options, the page names and the placed tag names", () => {
+    it("finds the ids layouts name in bindings, expressions, inline options, column headers and tabs, the page names and the placed tag names", () => {
         const layout = JSON.stringify({
             data: {
                 layout: [
@@ -61,12 +61,22 @@ describe("findTextUses", () => {
                             "skip",
                             { label: "" }
                         ]
-                    }
+                    },
+                    { id: "d", type: "Subform", tableColumns: [{ headerContent: "column.header", cellContent: { query: "column.query" } }] },
+                    { id: "e", type: "Tabs", tabs: [{ id: "tab.id", title: "tab.title", children: [] }] }
                 ]
             }
         });
         const uses = findTextUses({ layouts: [{ path: "/app/App/ui/form/layouts/Summary.JSON", text: layout }], optionLists: [] });
-        assert.deepEqual([...uses.named].sort(), ["option.description", "option.help", "option.label", "resource.bound", "resource.expression"]);
+        assert.deepEqual([...uses.named].sort(), [
+            "column.header",
+            "option.description",
+            "option.help",
+            "option.label",
+            "resource.bound",
+            "resource.expression",
+            "tab.title"
+        ]);
         assert.deepEqual([...uses.pageNames], ["Summary"]);
         assert.deepEqual([...uses.tagNames], ["custom-header-text"]);
     });

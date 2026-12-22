@@ -93,25 +93,64 @@ export function findReferences(root: JsonNode | undefined): TextReference[] {
 }
 
 /** The texts of an option that Altinn's own components look up as text ids. */
-const OPTION_TEXT_KEYS: ReadonlySet<unknown> = new Set(["label", "description", "helpText"]);
+const OPTION_TEXT_KEYS: readonly string[] = ["label", "description", "helpText"];
 
-/** Whether a string is a text of an option written in a layout: `data.layout[n].options[n].label`, `description` or `helpText`. */
-function isOptionText({ path }: JsonLocation): boolean {
-    return path.length === 6 && path[0] === "data" && path[1] === "layout" && path[3] === "options" && OPTION_TEXT_KEYS.has(path[5]);
+/**
+ * Where Altinn's own components have texts outside `textResourceBindings` that are looked up as text ids, as the path
+ * below the component. `[]` is any item of a list and `*` any property. From Altinn's `layout.schema.v1.json`.
+ */
+const COMPONENT_TEXT_PATHS: readonly (readonly string[])[] = [
+    // Options written in the layout, and options made from a repeating group
+    ...OPTION_TEXT_KEYS.flatMap((key) => [
+        ["options", "[]", key],
+        ["source", key]
+    ]),
+    // Subform
+    ["tableColumns", "[]", "headerContent"],
+    // Tabs
+    ["tabs", "[]", "title"],
+    // Cards
+    ["cards", "[]", "title"],
+    ["cards", "[]", "description"],
+    ["cards", "[]", "footer"],
+    // SimpleTable
+    ["columns", "[]", "header"],
+    // List
+    ["tableHeaders", "*"],
+    // Grid, and the rows around a RepeatingGroup
+    ...["rows", "rowsBefore", "rowsAfter"].flatMap((rows) => [
+        [rows, "[]", "cells", "[]", "text"],
+        [rows, "[]", "cells", "[]", "help"]
+    ])
+];
+
+/** Whether a string is a text in one of the {@link COMPONENT_TEXT_PATHS} of a component in a layout. */
+function isComponentText({ path }: JsonLocation): boolean {
+    const [data, layout, component, ...below] = path;
+    return (
+        data === "data" &&
+        layout === "layout" &&
+        typeof component === "number" &&
+        COMPONENT_TEXT_PATHS.some((textPath) => textPath.length === below.length && textPath.every((step, index) => isStep(step, below[index])))
+    );
+}
+
+function isStep(step: string, segment: string | number | undefined): boolean {
+    return step === "[]" ? typeof segment === "number" : step === "*" ? typeof segment === "string" : step === segment;
 }
 
 /**
- * Every string in a layout that can name a text id, in document order: the text references, and the texts of options
- * written in the layout. An option's text is often literal, so it is no {@link TextReference}, which would have it
- * checked and completed as an id.
+ * Every string in a layout that can name a text id, in document order: the text references, and the texts Altinn's own
+ * components have elsewhere, such as an option's label or a tab's title. Those are often literal, so they are no
+ * {@link TextReference}, which would have them checked and completed as ids.
  */
 export function findNamedTexts(root: JsonNode | undefined): JsonString[] {
-    return findStrings(root, (location) => classifyLocation(location) !== undefined || isOptionText(location));
+    return findStrings(root, (location) => classifyLocation(location) !== undefined || isComponentText(location));
 }
 
 /** The strings in an option list, `App/options/*.json`, that can name a text id: each option's `label`, `description` and `helpText`. */
 export function findOptionListTexts(root: JsonNode | undefined): JsonString[] {
-    return findStrings(root, ({ path }) => path.length === 2 && typeof path[0] === "number" && OPTION_TEXT_KEYS.has(path[1]));
+    return findStrings(root, ({ path }) => path.length === 2 && typeof path[0] === "number" && OPTION_TEXT_KEYS.some((key) => key === path[1]));
 }
 
 /** The strings in `App/ui/footer.json` that can name a text id: each item's `title` and `target`. */
