@@ -248,6 +248,26 @@ describe("TextStore", () => {
         assert.deepEqual(store.modelFor(layout)?.paths, [{ path: "c", type: "boolean" }]);
     });
 
+    it("answers a model that is not valid JSON with the paths it last had, and without any when it never was", () => {
+        const { app, layout } = makeApp("models-invalid");
+        write(join(app, "ui", "layout-sets.json"), { sets: [{ id: "form", dataType: "Main" }] });
+        const main = write(join(app, "models", "Main.schema.json"), '{ "properties": ');
+        const store = new TextStore();
+        let seconds = 5;
+        const change = (content: unknown) => {
+            write(main, content);
+            utimesSync(main, new Date(), new Date(Date.now() + 1000 * seconds++));
+        };
+        assert.equal(store.modelFor(layout), undefined);
+        assert.equal(store.modelFor(layout), undefined, "also when asked again");
+        change({ properties: { a: { type: "string" } } });
+        assert.deepEqual(store.modelFor(layout)?.paths, [{ path: "a", type: "string" }]);
+        change('{ "properties": { "b": ');
+        assert.deepEqual(store.modelFor(layout)?.paths, [{ path: "a", type: "string" }]);
+        change({ properties: { b: { type: "number" } } });
+        assert.deepEqual(store.modelFor(layout)?.paths, [{ path: "b", type: "number" }]);
+    });
+
     it("uses applicationmetadata.json without layout sets, and finds no model that is missing or outside App/models", () => {
         const { app, layout } = makeApp("models-plain");
         const flat = write(join(app, "ui", "layouts", "Page.json"), { data: { layout: [] } });

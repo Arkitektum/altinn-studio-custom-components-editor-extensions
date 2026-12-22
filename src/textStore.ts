@@ -119,7 +119,7 @@ export class TextStore {
     private readonly options: TextStoreOptions;
     private readonly cache: Map<string, { signature: string; result: LayoutTexts }> = new Map();
     /** The paths of each data model read, with the stamp of the file they were read from. */
-    private readonly models: Map<string, { stamp: string; paths: ModelPath[] }> = new Map();
+    private readonly models: Map<string, { stamp: string; paths: ModelPath[] | undefined }> = new Map();
     /** The last text of each file that parsed as JSON, used while a file is invalid in the middle of an edit. */
     private readonly lastValid: Map<string, string> = new Map();
 
@@ -173,7 +173,8 @@ export class TextStore {
     /**
      * The paths of the data model a layout's bindings name: the model of `dataType` when an object binding names one,
      * otherwise the layout's own data type. Undefined when the data type or its `App/models/<dataType>.schema.json` is
-     * not found.
+     * not found. A model that is not valid JSON, as while it is being edited, is answered with the paths it had when it
+     * last was, or undefined when it has not been: no paths would make every binding an unknown one.
      */
     modelFor(layoutPath: string, dataType?: string): { dataType: string; paths: ModelPath[] } | undefined {
         const appFolder = findAppFolder(layoutPath);
@@ -197,12 +198,13 @@ export class TextStore {
             return undefined;
         }
         const cached = this.models.get(path);
-        if (cached?.stamp === stamp) {
-            return { dataType: type, paths: cached.paths };
+        let paths = cached?.paths;
+        if (cached?.stamp !== stamp) {
+            const model = parseModel(this.readText(path));
+            paths = model ? modelPaths(model) : paths;
+            this.models.set(path, { stamp, paths });
         }
-        const paths = modelPaths(parseModel(this.readText(path)));
-        this.models.set(path, { stamp, paths });
-        return { dataType: type, paths };
+        return paths && { dataType: type, paths };
     }
 
     /**
