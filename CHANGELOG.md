@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.4.1
+
+Fixes for renaming text ids, switching to the package's id, unused hints and files that are not valid JSON.
+
+### Renaming and switching ids
+
+- Renaming a text id now also renames it in the footer, the option lists and the process, and in every entry with the id in a resource file. It is refused, with the file named, while one of the files that can name the id is not valid JSON.
+- Switching a text to the package's id also switches the label, description and help text of options written in a layout. The switch is not offered while a layout, the footer or an option list is not valid JSON.
+
+### Unused entries
+
+- Texts that Altinn's own components show outside `textResourceBindings` count as used, such as the column headers of tables, lists and subforms, tab titles and the texts of cards.
+- Nothing is called unused while a layout, the footer or an option list is not valid JSON, since what comes after the error is not read.
+- The hints follow the file on disk again when a file is closed without saving, in Visual Studio too.
+
+### Problems shown
+
+- A data model that is not valid JSON, for example while it is being edited, no longer gives a warning on every data model binding.
+- The problems of a layout closed right after an edit no longer come back.
+- Resource files and layouts that start with a byte order mark are read.
+
 ## 1.4.0
 
 Runs in untrusted folders, points app texts to the package's own, hovers on a component's tagName, and says when an app's components package is outdated.
