@@ -494,6 +494,25 @@ describe("rename", () => {
         }
     });
 
+    it("renames in a file that starts with a byte order mark, at the positions the editor shows", () => {
+        const original = readFileSync(appTexts, "utf8");
+        const json = '{ "language": "nb", "resources": [{ "id": "app.own", "value": "Egen" }] }';
+        write(appTexts, `\uFEFF${json}`);
+        try {
+            const text = JSON.stringify({ tagName: "custom-header-text", resourceBindings: { title: "app.own" } });
+            const uri = pathToFileURL(join(app, "ui", "form", "layouts", "Own.json")).href;
+            const server = new LayoutLanguageServer();
+            server.handle({ jsonrpc: "2.0", method: "textDocument/didOpen", params: { textDocument: { uri, text, version: 1 } } });
+            const answer = request(server, "textDocument/rename", { textDocument: { uri }, position: at(text, '"app.own"'), newName: "app.renamed" });
+            assert.equal(answer?.error, undefined);
+            const { changes } = answer?.result as { changes: Record<string, { range: { start: never; end: never } }[]> };
+            const [edit] = changes[pathToFileURL(appTexts).href]!;
+            assert.equal(json.slice(offsetAt(json, edit!.range.start), offsetAt(json, edit!.range.end)), '"app.own"');
+        } finally {
+            write(appTexts, original);
+        }
+    });
+
     it("refuses a package id, a taken id and a string that is not a text id, with the reason", () => {
         const server = new LayoutLanguageServer();
         const prepare = (quoted: string) =>

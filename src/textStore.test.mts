@@ -106,6 +106,15 @@ describe("findPackageFolder", () => {
 });
 
 describe("TextStore", () => {
+    it("reads files that start with a byte order mark as if they did not", () => {
+        const { app, layout } = makeApp("bom");
+        const file = write(join(app, "config", "texts", "resource.nb.json"), `\uFEFF${JSON.stringify(resources("nb", { "app.own": "Egen" }))}`);
+        const store = new TextStore();
+        assert.equal(store.readText(file)?.[0], "{");
+        const { texts } = store.forLayout(layout)!;
+        assert.equal(texts.get("app.own")?.values[0]?.value, "Egen");
+    });
+
     it("merges the app's texts with the package's", () => {
         const { app, layout } = makeApp("merge");
         write(join(app, "config", "texts", "resource.nb.json"), resources("nb", { "resource.own": "Egen", "resource.shared": "Appens" }));

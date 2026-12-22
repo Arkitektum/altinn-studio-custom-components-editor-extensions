@@ -263,14 +263,18 @@ export class TextStore {
         }
     }
 
-    /** The current text of a file, from the editor when it is open there. */
+    /**
+     * The current text of a file, from the editor when it is open there. A byte order mark a file starts with is left
+     * out, as the editors leave it out of the text they show: JSON may not start with one, and a position in the text
+     * is then the same whether the file is open or not.
+     */
     readText(path: string): string | undefined {
         const open = this.options.openDocument?.(path);
         if (open) {
             return open.text;
         }
         try {
-            return readFileSync(path, "utf8");
+            return readFileSync(path, "utf8").replace(/^\uFEFF/, "");
         } catch {
             return undefined;
         }
