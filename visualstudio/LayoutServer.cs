@@ -16,15 +16,15 @@ using Newtonsoft.Json.Linq;
 using StreamJsonRpc;
 
 /// <summary>
-/// The language server (`node server/server.js --stdio`), started on first use and shared by every layout in Visual
-/// Studio. Visual Studio does not start language servers for its own JSON document type, so the extension starts it and
-/// talks to it itself: it sends a layout's text before each request, and asks for hover texts and completion rows.
-/// One instance, shared through MEF.
+/// The language server (`node server/server.js --stdio`), started on first use and shared by every layout and app
+/// resource file in Visual Studio. Visual Studio does not start language servers for its own JSON document type, so the
+/// extension starts it and talks to it itself: it sends a file's text before each request. One instance, shared through
+/// MEF.
 /// </summary>
 [Export(typeof(LayoutServer))]
 internal sealed class LayoutServer
 {
-    /// <summary>How many times the server is started again after it stops, before the extension gives up for the session.</summary>
+    /// <summary>How many times the server is started in all, when it keeps stopping, before the extension gives up for the session.</summary>
     private const int MaxStarts = 3;
 
     /// <summary>

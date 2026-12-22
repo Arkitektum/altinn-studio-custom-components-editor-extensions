@@ -57,12 +57,13 @@ import { parseJsonTree } from "./jsonTree.ts";
 
 /**
  * The language server for editors other than VS Code: Visual Studio and JetBrains Rider. It answers hover, completion,
- * go to definition, inline previews (inlay hints) and warnings (pulled diagnostics) for text ids in layout files, from
- * the same modules the VS Code extension uses. Visual Studio cannot show Markdown in its tooltips, so it asks
- * `altinn/textInfo` for the same texts as plain rows instead.
+ * go to definition, references, rename, quick fixes, inline previews (inlay hints), and warnings and hints (pulled
+ * diagnostics), from the same modules the VS Code extension uses. Visual Studio cannot show Markdown in its tooltips,
+ * so it asks `altinn/textInfo` for the same texts as plain rows instead.
  *
  * Editors that cannot limit a server to a path, such as Rider through LSP4IJ, send it every JSON file, so the server
- * answers nothing for a file outside `App/ui/.../layouts`.
+ * answers nothing for a file that is not a layout (`App/ui/.../layouts`), one of the app's own resource files
+ * (`App/config/texts`) or the app's `App/package.json`.
  */
 
 interface Position {
@@ -511,7 +512,6 @@ export class LayoutLanguageServer {
         }));
     }
 
-    /** The id under the cursor, between its quotes, when it is one of the app's own that can be renamed. */
     /**
      * Every use of the id under the caret in the app's layouts, and with the declarations its resource file entries. The
      * caret can be on an id in a layout or on an entry's id in one of the app's resource files.
@@ -546,6 +546,7 @@ export class LayoutLanguageServer {
         }));
     }
 
+    /** The id under the cursor, between its quotes, when it is one of the app's own that can be renamed. */
     private prepareRename(uri: string, position: Position): { range: Range; placeholder: string } {
         const { node, texts, text } = this.renameTarget(uri, position);
         const refusal = renameRefusal(texts, node.value);
@@ -838,7 +839,6 @@ export class LayoutLanguageServer {
         };
     }
 
-    /** The string at a position, when it is a known id, or an id in `resourceBindings` that neither source has. */
     /** The entry of an app's resource file whose id the position is on, with what the hover shows of it. */
     private entryLookup(uri: string, position: Position): { usage: EntryUsage; range: Range; packageVersion?: string } | undefined {
         const path = toPath(uri);
@@ -856,6 +856,7 @@ export class LayoutLanguageServer {
         return { usage, range, packageVersion: texts.packageVersion };
     }
 
+    /** The string at a position, when it is a known id, or an id in `resourceBindings` that neither source has. */
     private lookup(uri: string, position: Position): Lookup | undefined {
         const layout = this.layout(uri);
         if (!layout) {

@@ -1,6 +1,6 @@
 # `rider`
 
-JetBrains Rider support. Rider runs the language server (`../src/server.ts`, built to `../out/server.js`) through LSP4IJ, Red Hat's free plugin for language servers, so there is no Rider plugin of our own. In Altinn app layouts the server offers completion of text ids, each row leading with the id's text, and of `dataModelBindings` paths, a hover with what an id says in each of the app's languages, a hover on `resourceBindings` keys with the component's default, the id's text after it as an inlay hint (the inline preview), go to definition (Ctrl+B) into the app's resource files, find usages (Alt+F7) of an id across the app's layouts, also from an entry in the app's resource files, rename (Shift+F6) of ids only the app has, a warning on an id in `resourceBindings` that neither the app nor the package has, and hints on missing translations and on app texts that copy the package's. In the app's resource files, hovering an entry's id shows its texts and the layouts that name it, and entries that copy the package's text get a hint and quick fixes (Alt+Enter) that remove them.
+JetBrains Rider support. Rider runs the language server (`../src/server.ts`, built to `../out/server.js`) through LSP4IJ, Red Hat's free plugin for language servers, so there is no Rider plugin of our own. In Altinn app layouts the server offers completion of text ids, each row leading with the id's text, and of `dataModelBindings` paths, a hover with what an id says in each of the app's languages, a hover on `resourceBindings` keys with the component's default, the id's text after it as an inlay hint (the inline preview), go to definition (Ctrl+B) into the app's resource files, find usages (Alt+F7) of an id across the app's layouts, also from an entry in the app's resource files, rename (Shift+F6) of ids only the app has, warnings on an id in `resourceBindings` that neither the app nor the package has and on a `dataModelBindings` path the data model does not have, and hints on missing translations, on app texts that copy the package's and on app texts the package has under another id. In the app's resource files, hovering an entry's id shows its texts and the layouts that name it, and entries that copy the package's text get a hint and quick fixes (Alt+Enter) that remove them. Entries nothing uses, and entries close to a package text, get a hint there too.
 
 ## Contents
 
@@ -8,7 +8,7 @@ JetBrains Rider support. Rider runs the language server (`../src/server.ts`, bui
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `altinn-custom-components/template.json` | The LSP4IJ template: runs `node server.js --stdio` for JSON files, in the working directory you give it |
 
-LSP4IJ can only match files by type or name, not by path, so the server gets every JSON file and answers nothing outside `App/ui/**/layouts`.
+LSP4IJ can only match files by type or name, not by path, so the server gets every JSON file and answers nothing for a file that is not a layout (`App/ui/**/layouts`), one of the app's own resource files (`App/config/texts`) or the app's `App/package.json`.
 
 ## Installing
 

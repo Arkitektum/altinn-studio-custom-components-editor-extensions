@@ -5,8 +5,9 @@ using System.IO;
 using Microsoft.VisualStudio.Text;
 
 /// <summary>
-/// Which documents are layout files. The same rule as isLayoutPath in ../src/textStore.ts: a .json file directly in a
-/// layouts folder somewhere under App/ui. The server checks again, this only keeps the extension out of other JSON.
+/// Which documents are layout files or one of an app's own resource files. For layouts, the same rule as isLayoutPath
+/// in ../src/textStore.ts: a .json file directly in a layouts folder somewhere under App/ui. The server checks again,
+/// this only keeps the extension out of other JSON.
 /// </summary>
 internal static class LayoutFiles
 {

@@ -10,8 +10,9 @@ using Microsoft.VisualStudio.Threading;
 using Microsoft.VisualStudio.Utilities;
 
 /// <summary>
-/// A warning squiggle on each id in `resourceBindings` that neither the app nor the package has, and grey dots under
-/// each known id without a text in some of the app's languages, with the server's message as tooltip, as in VS Code.
+/// A warning squiggle on each of the server's warnings, such as an id in `resourceBindings` that neither the app nor the
+/// package has, and grey dots under each of its hints, such as an id without a text in some of the app's languages, with
+/// the server's message as tooltip, as in VS Code.
 /// </summary>
 [Export(typeof(ITaggerProvider))]
 [ContentType("JSON")]
