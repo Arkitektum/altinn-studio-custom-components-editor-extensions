@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import { newIdRefusal, planRename, renameEdits, renameRefusal } from "./rename.ts";
 import type { ResourceFile } from "./appTexts.ts";
+import type { TextUseSources } from "./unusedTexts.ts";
 import { buildAppTexts } from "./appTexts.ts";
 
 function file(origin: string, language: string, resources: Record<string, string>): ResourceFile {
@@ -22,6 +23,9 @@ const apply = (text: string, edits: { offset: number; length: number; newText: s
     [...edits]
         .sort((a, b) => b.offset - a.offset)
         .reduce((result, edit) => result.slice(0, edit.offset) + edit.newText + result.slice(edit.offset + edit.length), text);
+
+const none: TextUseSources = { layouts: [], optionLists: [] };
+const inLayouts = (path: string, text: string): TextUseSources => ({ ...none, layouts: [{ path, text }] });
 
 describe("renameRefusal", () => {
     it("allows an id only the app has", () => {
@@ -74,7 +78,7 @@ describe("renameEdits", () => {
     );
 
     it("renames every reference in the layouts and the entry in each resource file, nothing else", () => {
-        const files = renameEdits("app.own", "app.renamed", [{ path: "/layouts/A.json", text: layout }], appFiles);
+        const files = renameEdits("app.own", "app.renamed", inLayouts("/layouts/A.json", layout), appFiles);
         assert.deepEqual(
             files.map((entry) => [entry.path, entry.edits.length]),
             [
@@ -99,29 +103,85 @@ describe("renameEdits", () => {
     it("leaves out files without the id, and a string still being typed", () => {
         const typing = '{ "tagName": "custom-x", "resourceBindings": { "title": "app.own\n';
         assert.deepEqual(
-            renameEdits("app.own", "app.renamed", [{ path: "/layouts/B.json", text: typing }], [appFiles[0]!]).map((entry) => entry.path),
+            renameEdits("app.own", "app.renamed", inLayouts("/layouts/B.json", typing), [appFiles[0]!]).map((entry) => entry.path),
             ["/app/resource.nb.json"]
         );
-        assert.deepEqual(renameEdits("none.here", "x.y", [{ path: "/layouts/A.json", text: layout }], appFiles), []);
+        assert.deepEqual(renameEdits("none.here", "x.y", inLayouts("/layouts/A.json", layout), appFiles), []);
+    });
+});
+
+describe("renameEdits outside the layouts", () => {
+    it("renames in the footer, the option lists and the process, and nothing that is not a text id there", () => {
+        const footer = (id: string) => JSON.stringify({ footer: [{ type: "app.own", title: id, target: id }] });
+        const options = (id: string) => JSON.stringify([{ value: "app.own", label: id, description: id, helpText: id }]);
+        const process = (id: string) =>
+            `<x id="app.own"><altinn:filenameTextResourceKey>\n    ${id}\n</altinn:filenameTextResourceKey><name>app.own</name></x>`;
+        const sources: TextUseSources = {
+            layouts: [],
+            footer: { path: "/footer.json", text: footer("app.own") },
+            optionLists: [
+                { path: "/options/a.json", text: options("app.own") },
+                { path: "/options/b.json", text: options("app.other") }
+            ],
+            process: { path: "/process.bpmn", text: process("app.own") }
+        };
+        const files = renameEdits("app.own", "app.renamed", sources, []);
+        assert.deepEqual(
+            files.map((entry) => [entry.path, apply(entry.text, entry.edits)]),
+            [
+                ["/footer.json", footer("app.renamed")],
+                ["/options/a.json", options("app.renamed")],
+                ["/process.bpmn", process("app.renamed")]
+            ]
+        );
+    });
+
+    it("renames every entry with the id in a resource file, not only the first", () => {
+        const twice = (id: string) =>
+            JSON.stringify({
+                resources: [
+                    { id, value: "En" },
+                    { value: "app.own", id }
+                ]
+            });
+        const [file] = renameEdits("app.own", "app.renamed", none, [{ path: "/nb.json", text: twice("app.own") }]);
+        assert.equal(apply(file!.text, file!.edits), twice("app.renamed").replace('"value":"app.renamed"', '"value":"app.own"'));
     });
 });
 
 describe("planRename", () => {
+    it("refuses while a file that can name the id is not valid JSON, and says which", () => {
+        const broken = { path: "/app/ui/form/layouts/Side2.json", text: '{ "data": , }' };
+        const valid = { path: "/app/ui/form/layouts/Side1.json", text: "{}" };
+        const refusalFor = (sources: TextUseSources, readText = read) => {
+            const plan = planRename(texts, sources, readText, "app.own", "app.renamed");
+            return "refusal" in plan ? plan.refusal : undefined;
+        };
+        assert.equal(
+            refusalFor({ ...none, layouts: [valid, broken] }),
+            "Side2.json is not valid JSON, so uses of the id in it could be missed. Fix it and rename again."
+        );
+        assert.match(refusalFor({ ...none, footer: broken }) ?? "", /^Side2\.json is not valid JSON/);
+        assert.match(refusalFor({ ...none, optionLists: [broken] }) ?? "", /^Side2\.json is not valid JSON/);
+        assert.match(refusalFor(none, (path) => (path.endsWith("nn.json") ? "{" : read(path))) ?? "", /^resource\.nn\.json is not valid JSON/);
+        assert.equal(refusalFor({ ...none, layouts: [valid], process: { path: "/process.bpmn", text: "<x/>" } }), undefined);
+    });
+
     const read = (path: string) => appFiles.find((candidate) => candidate.path === path)?.text;
 
     it("renames in the layouts and in the app's resource file for each language", () => {
-        const plan = planRename(texts, [], read, "app.own", "app.renamed");
+        const plan = planRename(texts, none, read, "app.own", "app.renamed");
         assert.ok("files" in plan);
         assert.deepEqual(
             plan.files.map((entry) => entry.path),
             ["/app/resource.nb.json", "/app/resource.nn.json"]
         );
-        const unread = planRename(texts, [], (path) => (path.endsWith("nn.json") ? undefined : read(path)), "app.own", "app.renamed");
+        const unread = planRename(texts, none, (path) => (path.endsWith("nn.json") ? undefined : read(path)), "app.own", "app.renamed");
         assert.deepEqual("files" in unread ? unread.files.map((entry) => entry.path) : [], ["/app/resource.nb.json"]);
     });
 
     it("says why when the id or the new id cannot be used", () => {
-        assert.deepEqual(planRename(texts, [], read, "app.copy", "app.renamed"), { refusal: renameRefusal(texts, "app.copy") });
-        assert.deepEqual(planRename(texts, [], read, "app.own", "app.other"), { refusal: newIdRefusal(texts, "app.own", "app.other") });
+        assert.deepEqual(planRename(texts, none, read, "app.copy", "app.renamed"), { refusal: renameRefusal(texts, "app.copy") });
+        assert.deepEqual(planRename(texts, none, read, "app.own", "app.other"), { refusal: newIdRefusal(texts, "app.own", "app.other") });
     });
 });

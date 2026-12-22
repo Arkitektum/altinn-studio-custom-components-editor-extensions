@@ -45,6 +45,8 @@ describe("parseTextUsageRules", () => {
 });
 
 describe("findTextUses", () => {
+    const file = (text: string) => ({ path: "/app/App/file", text });
+
     it("finds the ids layouts name in bindings, expressions and inline options, the page names and the placed tag names", () => {
         const layout = JSON.stringify({
             data: {
@@ -72,10 +74,14 @@ describe("findTextUses", () => {
     it("finds the ids the footer, the option lists and the process name", () => {
         const sources: TextUseSources = {
             layouts: [],
-            footer: JSON.stringify({ footer: [{ type: "Email", title: "footer.title", target: "footer.target" }, "skip", null] }),
-            optionLists: [JSON.stringify([{ label: "list.label", description: "list.description", helpText: "list.help" }]), "{"],
-            process:
+            footer: file(JSON.stringify({ footer: [{ type: "Email", title: "footer.title", target: "footer.target" }, "skip", null] })),
+            optionLists: [
+                file(JSON.stringify([{ value: "list.value", label: "list.label", description: "list.description", helpText: "list.help" }])),
+                file("{")
+            ],
+            process: file(
                 "<bpmn:extensionElements><altinn:filenameTextResourceKey> pdf.name </altinn:filenameTextResourceKey><filenameTextResourceKey>pdf.plain</filenameTextResourceKey></bpmn:extensionElements>"
+            )
         };
         assert.deepEqual([...findTextUses(sources).named].sort(), [
             "footer.target",
@@ -91,7 +97,7 @@ describe("findTextUses", () => {
     it("skips files that are not valid JSON, and a footer without a list", () => {
         const uses = findTextUses({
             layouts: [{ path: "/app/App/ui/layouts/Page.json", text: "{" }],
-            footer: JSON.stringify({ footer: {} }),
+            footer: file(JSON.stringify({ footer: {} })),
             optionLists: []
         });
         assert.deepEqual([...uses.named], []);

@@ -207,9 +207,16 @@ describe("TextStore", () => {
         write(join(app, "config", "process", "process.bpmn"), "<definitions/>");
         const open = new TextStore({ openDocument: (path) => (path === footer ? { text: "unsaved", version: 1 } : undefined) });
         const sources = open.textUseSources(app);
-        assert.equal(sources.footer, "unsaved");
-        assert.deepEqual(sources.optionLists, ["[1]", "[2]"]);
-        assert.equal(sources.process, "<definitions/>");
+        assert.deepEqual(sources.footer, { path: footer, text: "unsaved" });
+        assert.deepEqual(sources.optionLists, [
+            { path: join(app, "options", "a.json"), text: "[1]" },
+            { path: join(app, "options", "b.json"), text: "[2]" }
+        ]);
+        assert.deepEqual(sources.process, { path: join(app, "config", "process", "process.bpmn"), text: "<definitions/>" });
+
+        const unsaved = join(app, "ui", "form", "layouts", "Unsaved.json");
+        const opened = new TextStore({ openDocument: (path) => (path === unsaved ? { text: "{}", version: 1 } : undefined) });
+        assert.ok(opened.textUseSources(app, unsaved).layouts.some(({ path }) => path === unsaved));
     });
 
     it("reads the layout set's data model, an object binding's own, and again after it changes", () => {

@@ -449,7 +449,13 @@ export function activate(context: vscode.ExtensionContext): void {
                     return undefined;
                 }
                 const path = document.uri.fsPath;
-                const plan = planRename(texts, store.appLayouts(path), (file) => store.readText(file), reference.node.value, newName);
+                const plan = planRename(
+                    texts,
+                    store.textUseSources(findAppFolder(path)!, path),
+                    (file) => store.readText(file),
+                    reference.node.value,
+                    newName
+                );
                 if ("refusal" in plan) {
                     throw new Error(plan.refusal);
                 }

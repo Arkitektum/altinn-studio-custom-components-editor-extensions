@@ -1,9 +1,9 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, parse, sep } from "node:path";
 
+import type { AppFile, TextUsageRules, TextUseSources } from "./unusedTexts.ts";
 import type { AppTexts, ResourceFile } from "./appTexts.ts";
 import { RESOURCE_FILE_PATTERN, buildAppTexts } from "./appTexts.ts";
-import type { TextUsageRules, TextUseSources } from "./unusedTexts.ts";
 import { layoutDataType, modelPaths, parseModel } from "./dataModels.ts";
 import type { BindingDefaults } from "./bindingKeys.ts";
 import type { DataModelBindingKeys } from "./componentHover.ts";
@@ -224,20 +224,25 @@ export class TextStore {
         if (extra !== undefined && !paths.includes(extra)) {
             paths.push(extra);
         }
-        return paths.sort().flatMap((path) => {
+        return this.appFiles(paths.sort());
+    }
+
+    /** The files that can be read, with their current text. */
+    private appFiles(paths: string[]): AppFile[] {
+        return paths.flatMap((path) => {
             const text = this.readText(path);
             return text === undefined ? [] : [{ path, text }];
         });
     }
 
-    /** The files of the app in `appFolder` that can name a text id: its layouts, footer, option lists and process. */
-    textUseSources(appFolder: string): TextUseSources {
-        const footer = this.readText(join(appFolder, "ui", "footer.json"));
-        const process = this.readText(join(appFolder, "config", "process", "process.bpmn"));
+    /** The files of the app in `appFolder` that can name a text id: its layouts, as {@link layoutsOfApp}, footer, option lists and process. */
+    textUseSources(appFolder: string, extra?: string): TextUseSources {
+        const [footer] = this.appFiles([join(appFolder, "ui", "footer.json")]);
+        const [process] = this.appFiles([join(appFolder, "config", "process", "process.bpmn")]);
         return {
-            layouts: this.layoutsOfApp(appFolder),
+            layouts: this.layoutsOfApp(appFolder, extra),
             ...(footer === undefined ? {} : { footer }),
-            optionLists: listFiles(join(appFolder, "options"), (name) => /\.json$/i.test(name)).flatMap((path) => this.readText(path) ?? []),
+            optionLists: this.appFiles(listFiles(join(appFolder, "options"), (name) => /\.json$/i.test(name))),
             ...(process === undefined ? {} : { process })
         };
     }

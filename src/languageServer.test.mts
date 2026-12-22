@@ -455,6 +455,7 @@ describe("rename", () => {
     it("prepares a rename of an app-only id between its quotes, and renames it in every layout and resource file", () => {
         const original = readFileSync(appTexts, "utf8");
         const second = join(app, "ui", "pdf", "layouts", "Second.json");
+        const optionList = join(app, "options", "choices.json");
         write(appTexts, {
             language: "nb",
             resources: [
@@ -466,6 +467,7 @@ describe("rename", () => {
         try {
             const text = JSON.stringify({ tagName: "custom-header-text", resourceBindings: { title: "app.own" } });
             const uri = pathToFileURL(join(app, "ui", "form", "layouts", "Own.json")).href;
+            write(optionList, [{ value: "1", label: "app.own" }]);
             const logged: string[] = [];
             const server = new LayoutLanguageServer((line) => logged.push(line));
             server.handle({ jsonrpc: "2.0", method: "textDocument/didOpen", params: { textDocument: { uri, text, version: 1 } } });
@@ -480,14 +482,15 @@ describe("rename", () => {
             const answer = request(server, "textDocument/rename", { textDocument: { uri }, position: at(text, '"app.own"'), newName: "app.renamed" })
                 ?.result as { changes: Record<string, { range: { start: never; end: never }; newText: string }[]> };
             const changed = Object.keys(answer.changes).map((key) => basename(fileURLToPath(key)));
-            assert.deepEqual(changed.sort(), ["Own.json", "Second.json", "resource.nb.json"]);
+            assert.deepEqual(changed.sort(), ["Own.json", "Second.json", "choices.json", "resource.nb.json"]);
             const [edit] = answer.changes[uri]!;
             assert.equal(edit?.newText, '"app.renamed"');
             assert.equal(text.slice(offsetAt(text, edit!.range.start), offsetAt(text, edit!.range.end)), '"app.own"');
-            assert.equal(logged.at(-1), "rename in Own.json: 3 files");
+            assert.equal(logged.at(-1), "rename in Own.json: 4 files");
         } finally {
             write(appTexts, original);
             rmSync(join(app, "ui", "pdf"), { recursive: true });
+            rmSync(join(app, "options"), { recursive: true });
         }
     });
 

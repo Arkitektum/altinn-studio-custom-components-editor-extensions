@@ -559,7 +559,13 @@ export class LayoutLanguageServer {
     private rename(uri: string, position: Position, newName: string): { changes: Record<string, { range: Range; newText: string }[]> } {
         const { node, texts } = this.renameTarget(uri, position);
         const path = toPath(uri) as string;
-        const plan = planRename(texts, this.store.appLayouts(path), (file) => this.store.readText(file), node.value, newName);
+        const plan = planRename(
+            texts,
+            this.store.textUseSources(findAppFolder(path)!, path),
+            (file) => this.store.readText(file),
+            node.value,
+            newName
+        );
         if ("refusal" in plan) {
             throw new RequestError(ERROR_CODES.requestFailed, plan.refusal);
         }

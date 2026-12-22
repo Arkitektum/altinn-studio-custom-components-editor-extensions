@@ -1,8 +1,8 @@
+import { findFooterTexts, findNamedTexts, findOptionListTexts } from "./textReferences.ts";
 import type { AppTexts } from "./appTexts.ts";
 import type { JsonString } from "./jsonTree.ts";
 import { basename } from "node:path";
 import { entryIds } from "./resourceCopies.ts";
-import { findNamedTexts } from "./textReferences.ts";
 import { parseJsonTree } from "./jsonTree.ts";
 
 /**
@@ -23,15 +23,52 @@ export interface TextUsageRules {
     formDataResourceIdPatterns: Map<string, RegExp>;
 }
 
-/** The files of an app that can name a text id, with their current text. A file the app does not have is left out. */
+/** A file of an app, with its current text. */
+export interface AppFile {
+    path: string;
+    text: string;
+}
+
+/** The files of an app that can name a text id. A file the app does not have is left out. */
 export interface TextUseSources {
-    layouts: { path: string; text: string }[];
+    layouts: AppFile[];
     /** `App/ui/footer.json`. */
-    footer?: string;
+    footer?: AppFile;
     /** Each `App/options/*.json`. */
-    optionLists: string[];
+    optionLists: AppFile[];
     /** `App/config/process/process.bpmn`. */
-    process?: string;
+    process?: AppFile;
+}
+
+/** A place in a file that names a text id: the id, and where it is written, quotes included in a JSON file. */
+export interface NamedText {
+    value: string;
+    offset: number;
+    length: number;
+    /** Whether the id is written in full. Only a JSON string still being typed is not. */
+    closed: boolean;
+}
+
+/** The ids of the PDF file names the process makes, as the components package's API reads them. */
+function findProcessTexts(process: string): NamedText[] {
+    const key = /(<(?:[\w.-]+:)?filenameTextResourceKey>\s*)([^<]*?)\s*<\//g;
+    return [...process.matchAll(key)].map((match) => ({
+        value: match[2]!,
+        offset: match.index + match[1]!.length,
+        length: match[2]!.length,
+        closed: true
+    }));
+}
+
+/** Every place outside the layouts that names a text id, with its file: the footer, the option lists and the process. */
+export function findTextsOutsideLayouts(sources: TextUseSources): (NamedText & { file: AppFile })[] {
+    const { footer, optionLists, process } = sources;
+    const inFile = (file: AppFile, texts: NamedText[]) => texts.map(({ value, offset, length, closed }) => ({ value, offset, length, closed, file }));
+    return [
+        ...(footer ? inFile(footer, findFooterTexts(parseJsonTree(footer.text))) : []),
+        ...optionLists.flatMap((list) => inFile(list, findOptionListTexts(parseJsonTree(list.text)))),
+        ...(process ? inFile(process, findProcessTexts(process.text)) : [])
+    ];
 }
 
 /** The rules from the file's text, or undefined when it is not valid JSON of that shape. A pattern that does not compile is left out. */
@@ -83,17 +120,10 @@ export function findTextUses(sources: TextUseSources): TextUses {
             }
         }
     }
-    const footer = sources.footer === undefined ? undefined : parseOrUndefined(sources.footer);
-    for (const item of isObject(footer) && Array.isArray(footer.footer) ? footer.footer.filter(isObject) : []) {
-        addStrings([item.title, item.target], named);
-    }
-    for (const optionList of sources.optionLists) {
-        addOptionTexts(parseOrUndefined(optionList), named);
-    }
-    // The PDF file names the process makes, as the components package's API reads them.
-    for (const match of (sources.process ?? "").matchAll(/<(?:[\w.-]+:)?filenameTextResourceKey>\s*([^<]*?)\s*<\//g)) {
-        addStrings([match[1]], named);
-    }
+    addStrings(
+        findTextsOutsideLayouts(sources).map((text) => text.value),
+        named
+    );
     return { named, pageNames, tagNames };
 }
 
@@ -115,15 +145,9 @@ export function findUnusedEntries(text: string, texts: AppTexts, rules: TextUsag
     });
 }
 
-function addOptionTexts(options: unknown, named: Set<string>): void {
-    for (const option of Array.isArray(options) ? options.filter(isObject) : []) {
-        addStrings([option.label, option.description, option.helpText], named);
-    }
-}
-
-function addStrings(values: unknown[], named: Set<string>): void {
+function addStrings(values: string[], named: Set<string>): void {
     for (const value of values) {
-        if (typeof value === "string" && value.length > 0) {
+        if (value.length > 0) {
             named.add(value);
         }
     }

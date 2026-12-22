@@ -153,7 +153,7 @@ describe("findPackageDuplicates", () => {
         );
         const sources: TextUseSources = {
             layouts: [{ path: "/app/ui/form/layouts/Side1.json", text: layout("app.layout", "app.footer") }],
-            footer: JSON.stringify({ footer: [{ type: "Text", title: "app.footer" }] }),
+            footer: { path: "/app/ui/footer.json", text: JSON.stringify({ footer: [{ type: "Text", title: "app.footer" }] }) },
             optionLists: []
         };
         const found = findPackageDuplicates(app, rules, sources);

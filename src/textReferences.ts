@@ -96,16 +96,8 @@ export function findReferences(root: JsonNode | undefined): TextReference[] {
 const OPTION_TEXT_KEYS: ReadonlySet<unknown> = new Set(["label", "description", "helpText"]);
 
 /** Whether a string is a text of an option written in a layout: `data.layout[n].options[n].label`, `description` or `helpText`. */
-function isOptionText({ isKey, node, path }: JsonLocation): boolean {
-    return (
-        !isKey &&
-        node.type === "string" &&
-        path.length === 6 &&
-        path[0] === "data" &&
-        path[1] === "layout" &&
-        path[3] === "options" &&
-        OPTION_TEXT_KEYS.has(path[5])
-    );
+function isOptionText({ path }: JsonLocation): boolean {
+    return path.length === 6 && path[0] === "data" && path[1] === "layout" && path[3] === "options" && OPTION_TEXT_KEYS.has(path[5]);
 }
 
 /**
@@ -114,13 +106,28 @@ function isOptionText({ isKey, node, path }: JsonLocation): boolean {
  * checked and completed as an id.
  */
 export function findNamedTexts(root: JsonNode | undefined): JsonString[] {
-    const named: JsonString[] = [];
+    return findStrings(root, (location) => classifyLocation(location) !== undefined || isOptionText(location));
+}
+
+/** The strings in an option list, `App/options/*.json`, that can name a text id: each option's `label`, `description` and `helpText`. */
+export function findOptionListTexts(root: JsonNode | undefined): JsonString[] {
+    return findStrings(root, ({ path }) => path.length === 2 && typeof path[0] === "number" && OPTION_TEXT_KEYS.has(path[1]));
+}
+
+/** The strings in `App/ui/footer.json` that can name a text id: each item's `title` and `target`. */
+export function findFooterTexts(root: JsonNode | undefined): JsonString[] {
+    return findStrings(root, ({ path }) => path.length === 3 && path[0] === "footer" && (path[2] === "title" || path[2] === "target"));
+}
+
+/** The string values, not property names, whose location the test accepts, in document order. */
+function findStrings(root: JsonNode | undefined, accepts: (location: JsonLocation) => boolean): JsonString[] {
+    const found: JsonString[] = [];
     visitStrings(root, (location) => {
-        if (classifyLocation(location) || isOptionText(location)) {
-            named.push(location.node as JsonString);
+        if (!location.isKey && accepts(location)) {
+            found.push(location.node as JsonString);
         }
     });
-    return named;
+    return found;
 }
 
 /** The string at the offset, whatever it is, for hovers that work on any id in the layout. */

@@ -4,6 +4,7 @@ import type { TextUsageRules, TextUseSources } from "./unusedTexts.ts";
 import { entryIds, entryIndexes, removalEdits } from "./resourceCopies.ts";
 import type { JsonString } from "./jsonTree.ts";
 import { findTextUses } from "./unusedTexts.ts";
+import { isValidJson } from "./jsonTree.ts";
 import { layoutUsages } from "./textUsages.ts";
 
 /**
@@ -115,15 +116,6 @@ export function planUsePackageId(
         return path !== undefined && text !== undefined ? [{ path, text }] : [];
     });
     return usePackageIdEdits(id, packageId, layouts, resourceFiles);
-}
-
-function isValidJson(text: string): boolean {
-    try {
-        JSON.parse(text);
-        return true;
-    } catch {
-        return false;
-    }
 }
 
 /** Whether only the app has the id: no text for it comes from the package, in any language. */

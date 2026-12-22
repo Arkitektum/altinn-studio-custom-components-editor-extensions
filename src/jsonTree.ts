@@ -286,3 +286,13 @@ class Reader {
         return node;
     }
 }
+
+/** Whether the whole text is valid JSON, so that nothing in it is left unread. */
+export function isValidJson(text: string): boolean {
+    try {
+        JSON.parse(text);
+        return true;
+    } catch {
+        return false;
+    }
+}
