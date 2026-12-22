@@ -446,6 +446,16 @@ describe("unused entries in the app's resource file", () => {
                 [3, unusedEntryMessage("resource.app.header"), [1]]
             ]);
 
+            // Closed without saving, the layout names what the file on disk does.
+            fake.documents.splice(fake.documents.indexOf(naming), 1);
+            fake.listeners.close.forEach((listener) => listener(naming));
+            await sleep(400);
+            assert.deepEqual(hints(), [
+                [3, copiedEntryMessage("resource.package.empty", "nb"), undefined],
+                [3, unusedEntryMessage("app.unused"), [1]]
+            ]);
+            fake.documents.push(naming);
+
             // A layout with an error may name any id after it, so nothing is called unused until it is valid again.
             const broken = new FakeDocument(layoutPath, layoutText.replace("{", "{ , "));
             fake.documents.splice(fake.documents.indexOf(naming), 1, broken);

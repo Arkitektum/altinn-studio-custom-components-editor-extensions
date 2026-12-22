@@ -527,8 +527,11 @@ export function activate(context: vscode.ExtensionContext): void {
             clearTimeout(pending.get(document.uri.toString()));
             pending.delete(document.uri.toString());
             diagnostics.delete(document.uri);
+            // Changes that were not saved are gone, so what the other files are judged by is the file on disk again.
             if (isTextFile(document)) {
                 textsChanged();
+            } else if (isUseFile(document)) {
+                usesChanged();
             }
         }),
         vscode.workspace.onDidChangeConfiguration((event) => {
